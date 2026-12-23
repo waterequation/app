@@ -3,6 +3,7 @@ import { Download, FileText, Share2 } from 'lucide-react';
 import { pdfFile, saveFile } from './lib/docs';
 import { isApp, isDesktop, nativePdf } from './lib/native';
 import { put } from './lib/store';
+import { KINDS } from './lib/kinds';
 import { ksh, message, whatsappNumber } from './lib/format';
 import type { Company, Doc } from './lib/types';
 import { Field, Modal, useBusy, useToast } from './ui';
@@ -18,7 +19,7 @@ export function WhatsApp({ doc, company, onClose, onSent }: { doc: Doc; company:
   const [error, setError] = useState('');
   const [text, setText] = useState(`Hello ${doc.customer_name},\n\n${doc.kind === 'invoice'
     ? due > 0 ? `Your invoice ${doc.number} is attached. The amount due is ${ksh(due)}.` : `Your paid invoice ${doc.number} for ${ksh(doc.total)} is attached.`
-    : `Your quotation ${doc.number} for ${ksh(doc.total)} is attached.`}\n\nThank you,\n${company.name}`);
+    : `Your ${KINDS[doc.kind].one} ${doc.number}${doc.kind === 'delivery_note' ? '' : ` for ${ksh(doc.total)}`} is attached.`}\n\nThank you,\n${company.name}`);
   const prepare = () => {
     setError('');
     pdfFile(doc, company).then(setReady).catch((e) => setError(message(e)));

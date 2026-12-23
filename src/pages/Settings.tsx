@@ -3,6 +3,7 @@ import { Eye, Trash2 } from 'lucide-react';
 import { db, run } from '../lib/supabase';
 import { pdfFile, previewTab } from '../lib/docs';
 import { today, totals } from '../lib/format';
+import { ALL, cap, KINDS } from '../lib/kinds';
 import { MAIN, TOTAL } from '../lib/pdf';
 import type { Company, Doc, Kind, Role, Settings, Texts } from '../lib/types';
 import { LayoutPicker } from '../LayoutPicker';
@@ -21,9 +22,9 @@ export function SettingsPage({ settings, email, onSaved }: { settings: Settings;
   const sample = (kind: Kind) => go(() => previewTab(() => {
     const items = [{ description: 'Sample item', qty: 2, price: 10400 }];
     return pdfFile({
-      id: '', kind, number: kind === 'invoice' ? 'INV-SAMPLE' : 'WES-SAMPLE', doc_date: today(), valid_days: de.valid_days, due_date: today(), status: 'draft', customer_id: null,
+      id: '', kind, number: `${KINDS[kind].prefix}-SAMPLE`, doc_date: today(), valid_days: KINDS[kind].valid ? de.valid_days : null, due_date: KINDS[kind].due ? today() : null, customer_ref: '', status: 'draft', customer_id: null,
       customer_name: 'Sample Customer', customer_phone: '0712 345 678', customer_email: 'customer@example.com', customer_address: 'Nairobi, Kenya', items, vat_rate: de.vat_rate, vat_inclusive: false, ...totals(items, de.vat_rate),
-      amount_paid: 0, ...de[kind], layout: de[kind].layout ?? {}, prepared_by: de.prepared_by, quotation_id: null, quotation_number: 'WES-SAMPLE', sent_at: null, created_at: '',
+      amount_paid: 0, ...de[kind], layout: de[kind].layout ?? {}, prepared_by: de.prepared_by, quotation_id: null, quotation_number: kind === 'quotation' ? '' : 'WES-SAMPLE', sent_at: null, created_at: '',
     } satisfies Doc, co);
   }));
   const pickLogo = (file?: File) => file && go(async () => {
@@ -37,7 +38,7 @@ export function SettingsPage({ settings, email, onSaved }: { settings: Settings;
   return (
     <>
       <form onSubmit={(e) => { e.preventDefault(); go(async () => { await run(db.from('settings').update({ company: co, defaults: de, updated_at: new Date().toISOString() }).eq('id', 1).select('id').single()); toast('Settings saved'); onSaved(); }); }}>
-        <div className="head"><div><h1>Settings</h1><p>What appears on every quotation and invoice</p></div>
+        <div className="head"><div><h1>Settings</h1><p>What appears on every document</p></div>
           <div className="actions"><button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button></div></div>
         <section className="card"><h2>Company</h2><div className="grid">{inputs(company)}</div></section>
         <section className="card"><h2>Payment details</h2><div className="grid">{inputs(pay)}</div></section>
@@ -50,17 +51,17 @@ export function SettingsPage({ settings, email, onSaved }: { settings: Settings;
         <section className="card"><h2>New documents start with</h2><div className="grid">
           <Field label="Prepared by"><input value={de.prepared_by} onChange={(e) => setDe({ ...de, prepared_by: e.target.value })} /></Field>
           <Field label="VAT %"><input type="number" required min="0" max="100" step="0.01" value={de.vat_rate} onChange={(e) => setDe({ ...de, vat_rate: Number(e.target.value) })} /></Field>
-          <Field label="Quotations are valid for (days)"><input type="number" required min="1" max="365" value={de.valid_days} onChange={(e) => setDe({ ...de, valid_days: Number(e.target.value) })} /></Field>
+          <Field label="Quotations and proformas are valid for (days)"><input type="number" required min="1" max="365" value={de.valid_days} onChange={(e) => setDe({ ...de, valid_days: Number(e.target.value) })} /></Field>
         </div></section>
-        {(['quotation', 'invoice'] as const).map((k) => (
-          <section className="card" key={k}><h2>{k === 'quotation' ? 'Quotation wording' : 'Invoice wording'}</h2><div className="grid">
+        {ALL.map((k) => (
+          <section className="card" key={k}><details><summary>{cap(KINDS[k].one)} wording</summary><div className="grid top">
             <Field label="Opening line" wide><textarea rows={2} value={de[k].intro} onChange={(e) => text(k, { intro: e.target.value })} /></Field>
             <Field label="Line under the table" wide><textarea rows={2} value={de[k].closing} onChange={(e) => text(k, { closing: e.target.value })} /></Field>
             <Field label="Terms" hint="One per line, like Transport: Inclusive."><textarea rows={8} value={de[k].terms} onChange={(e) => text(k, { terms: e.target.value })} /></Field>
             <Field label="Remarks" hint="One per line. Put ** around words to make them bold."><textarea rows={8} value={de[k].remarks} onChange={(e) => text(k, { remarks: e.target.value })} /></Field>
           </div>
             <details><summary>What appears on the PDF</summary><LayoutPicker kind={k} value={de[k].layout ?? {}} onChange={(layout) => text(k, { layout })} /></details>
-            <button type="button" className="btn" disabled={busy} onClick={() => sample(k)}><Eye />Preview sample {k}</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => sample(k)}><Eye />Preview sample {KINDS[k].one}</button></details>
           </section>))}
         <p className="muted">Wording and ticks here apply to new documents. Logo, colours, company and payment details apply to every PDF.</p>
       </form>
@@ -78,7 +79,7 @@ function Staff({ me }: { me: string }) {
   const mine = me.toLowerCase();
   return (
     <section className="card"><h2>Staff access</h2>
-      <p className="muted">Only these emails can open the app. Staff work with quotations, invoices, customers and products. Super admins can also change settings and access. After you add someone, they create an account with the same email.</p>
+      <p className="muted">Only these emails can open the app. Staff work with documents, customers and products. Super admins can also change settings and access. After you add someone, they create an account with the same email.</p>
       {error && <p className="note bad">{error}</p>}
       <ul className="people">{data?.map((s) => <li key={s.email}><span>{s.email}{s.email === mine && ' (you)'}</span>
         {s.email === mine ? <strong>{s.role === 'super admin' ? 'Super admin' : 'Staff'}</strong> : <>

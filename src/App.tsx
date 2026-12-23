@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { FileText, LayoutDashboard, LogOut, Menu, MonitorDown, Package, ReceiptText, Settings as Gear, Users, X } from 'lucide-react';
+import { FileCheck, FileText, LayoutDashboard, LogOut, Menu, MonitorDown, Package, ReceiptText, Settings as Gear, ShoppingCart, Truck, Users, X } from 'lucide-react';
 import { db } from './lib/supabase';
 import { start, sync, useStore, useSync, wipe } from './lib/store';
+import { isKind } from './lib/kinds';
 import type { Kind } from './lib/types';
 import { Failed, Loading } from './ui';
 import { SyncStatus } from './SyncStatus';
@@ -24,7 +25,7 @@ export const go = (path: string) => { location.hash = `/${path}`; };
 
 const menu = [
   ['Workspace', [['', 'Dashboard', LayoutDashboard]]],
-  ['Sales', [['quotations', 'Quotations', FileText], ['invoices', 'Invoices', ReceiptText]]],
+  ['Sales', [['quotations', 'Quotations', FileText], ['proformas', 'Proforma invoices', FileCheck], ['sales_orders', 'Sales orders', ShoppingCart], ['delivery_notes', 'Delivery notes', Truck], ['invoices', 'Invoices', ReceiptText]]],
   ['Records', [['customers', 'Customers', Users], ['products', 'Products', Package]]],
   ['Administration', [['install', 'Install app', MonitorDown], ['settings', 'Settings', Gear]]],
 ] as const;
@@ -90,9 +91,9 @@ function Shell({ id, email, onOut }: User & { onOut: () => void }) {
   }
   const s = store.settings, admin = store.role === 'super admin';
   const [section, a, b] = route.split('/');
-  const kind: Kind = section === 'invoices' ? 'invoice' : 'quotation';
+  const kind = isKind(section.slice(0, -1)) ? section.slice(0, -1) as Kind : null;
   const page = section === '' ? <Dashboard />
-    : section === 'quotations' || section === 'invoices'
+    : kind && section === `${kind}s`
       ? a ? <Editor key={route} kind={kind} id={a} from={b} settings={s} /> : <Documents key={kind} kind={kind} settings={s} />
     : section === 'customers' ? <Customers /> : section === 'products' ? <Products />
     : section === 'install' && admin ? <InstallPage />

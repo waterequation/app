@@ -1,6 +1,6 @@
 # Water Equation invoicing
 
-Quotations and invoices for Water Equation & Solar System Ltd: create, edit, search, bulk change and bulk delete, download as PDF, and send to a customer on WhatsApp. Works with and without internet, in the browser and as an Android app. React (Vite) with Supabase for sign-in and data. Runs at `https://app.waterequationsolar.com`.
+Quotations, proforma invoices, sales orders, delivery notes and invoices for Water Equation & Solar System Ltd: create, edit, search, bulk change and bulk delete, download as PDF, and send to a customer on WhatsApp. Works with and without internet, in the browser and as an Android app. React (Vite) with Supabase for sign-in and data. Runs at `https://app.waterequationsolar.com`.
 
 ## Run it
 
@@ -52,7 +52,8 @@ Only confirmed emails in `public.staff`. The rules are in the database (`supabas
 
 ## How it works
 
-- The database works out totals and gives numbers (`WES-` and `INV-`, then date and count). Deleted numbers are not reused.
+- Document types are described once, in `src/lib/kinds.ts`: quotations, proforma invoices, sales orders, delivery notes and invoices. Any of them can be made from an earlier one, and keeps its number as a reference.
+- The database works out totals and gives numbers (`WES-`, `PRO-`, `SO-`, `DN-` and `INV-`, then date and count). Deleted numbers are not reused.
 - Invoice status follows the amount paid.
 - "Send via WhatsApp" gives the real PDF, not a link. On a computer it downloads the PDF and opens the customer's chat, ready to attach. On a phone it opens the share menu with the PDF attached. WhatsApp does not let websites attach a file to a chosen chat.
 - Each document keeps its own ticks and words for the PDF (`documents.layout`). The starting ones are in Settings. The list of parts is in `src/lib/layout.ts`.

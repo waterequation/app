@@ -26,4 +26,4 @@ export async function previewTab(make: () => Promise<File>) {
 }
 
 /** Numbers can arrive as text. */
-export const clean = (d: Doc): Doc => ({ ...d, layout: d.layout ?? {}, vat_inclusive: !!d.vat_inclusive, vat_rate: +d.vat_rate, subtotal: +d.subtotal, vat: +d.vat, total: +d.total, amount_paid: +d.amount_paid });
+export const clean = (d: Doc): Doc => ({ ...d, layout: d.layout ?? {}, customer_ref: d.customer_ref ?? '', vat_inclusive: !!d.vat_inclusive, vat_rate: +d.vat_rate, subtotal: +d.subtotal, vat: +d.vat, total: +d.total, amount_paid: +d.amount_paid });

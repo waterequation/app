@@ -2,6 +2,7 @@ import type { jsPDF } from 'jspdf';
 import type { Company, Doc } from './types';
 import { day, inWords, money } from './format';
 import { reader } from './layout';
+import { refName } from './kinds';
 
 const NAVY = '#14143C', ORANGE = '#E98A2E', RUST = '#B4560F', MUTED = '#5C5F7A', PALE = '#F3F4FC', GRID = '#A9ADC9';
 export const MAIN = '#2B78DB', TOTAL = '#C4BC96';
@@ -46,7 +47,7 @@ function layOut(d: Doc, co: Company, files: string[], JsPDF: typeof jsPDF, k: nu
   const c: jsPDF = new JsPDF({ unit: 'pt', format: 'a4', compress: true });
   (['Regular', 'Medium', 'Bold'] as const).forEach((w, i) => { c.addFileToVFS(`${w}.ttf`, files[i]); c.addFont(`${w}.ttf`, w, 'normal'); });
   const invoice = d.kind === 'invoice';
-  const { show, text } = reader(d.kind, d.layout);
+  const { show, text, named } = reader(d.kind, d.layout);
   const BLUE = colour(co.color_main, MAIN), KHAKI = colour(co.color_total, TOTAL), onMain = inkOn(BLUE), onTotal = inkOn(KHAKI);
   const title = text('title');
   c.setProperties({ title: `${title} ${d.number}`, author: co.name });
@@ -104,10 +105,8 @@ function layOut(d: Doc, co: Company, files: string[], JsPDF: typeof jsPDF, k: nu
 
   // Customer and document details
   const p = 12, hh = row(25, 20), wl = row(15, 12.5), nm = row(20, 16);
-  const facts = (invoice
-    ? [['number', d.number], ['date', day(d.doc_date)], ['ref', d.quotation_number], ['due', day(d.due_date)]]
-    : [['number', d.number], ['date', day(d.doc_date)], ['valid', d.valid_days ? `${d.valid_days} day${d.valid_days > 1 ? 's' : ''}` : '']])
-    .filter(([k, v]) => v && show(k)).map(([k, v]) => [text(k), v]);
+  const facts = [['number', d.number], ['date', day(d.doc_date)], ['valid', d.valid_days ? `${d.valid_days} day${d.valid_days > 1 ? 's' : ''}` : ''], ['ref', d.quotation_number], ['lpo', d.customer_ref], ['due', day(d.due_date)]]
+    .filter(([k, v]) => v && text(k) && show(k)).map(([k, v]) => [k === 'ref' && !named('ref') ? refName(v) : text(k), v]);
   const left = show('customer'), right = show('details') && facts.length > 0;
   if (left || right) {
     const mid = !left ? M : right ? W / 2 : R, lw = mid - M - 2 * p;
@@ -264,7 +263,7 @@ function layOut(d: Doc, co: Company, files: string[], JsPDF: typeof jsPDF, k: nu
       y = spilled ? ty : start + Math.max(payH, termH);
     } else y += payH;
     y += row(22, 17);
-  }
+  } else y += row(16, 8);
 
   // Remarks. **double stars** make words bold.
   type Bit = [x: number, word: string, f: Weight];
@@ -280,10 +279,12 @@ function layOut(d: Doc, co: Company, files: string[], JsPDF: typeof jsPDF, k: nu
     });
     return lines;
   });
+  const rightHalf = M + (R - M - 16) / 2 + 16;
   const signed = !!d.prepared_by && show('prepared'), rl = row(14, 11.8);
+  const slip = 74;
   const count = remarks.reduce((n, l) => n + l.length, 0);
   // The remarks and the name under them stay together, so a page never holds a lone last line.
-  const last = (count ? row(17, 14) + (count - 1) * rl : 0) + (signed ? row(22, 16) : 0);
+  const last = (count ? row(17, 14) + (count - 1) * rl : 0) + (signed ? row(22, 16) : 0) + (show('receipt') ? slip + g(22) : 0);
   if (y + last > BOTTOM && last < BOTTOM - 60) newPage();
   if (count) {
     t(M, y, text('remarks'), 'Bold', 12, BLUE); y += row(17, 14);
@@ -297,6 +298,14 @@ function layOut(d: Doc, co: Company, files: string[], JsPDF: typeof jsPDF, k: nu
   if (signed) {
     y += row(22, 16) - rl; if (y > BOTTOM) newPage();
     t(M, y, text('prepared'), 'Regular', 9.5, MUTED); t(M + c.getTextWidth(text('prepared')) + 9, y, d.prepared_by, 'Bold', 10);
+  }
+  if (show('receipt')) {
+    y += g(22); if (y + slip > BOTTOM) newPage();
+    [['given', M], ['taken', rightHalf]].forEach(([key, x]) => {
+      t(+x, y + 6, text(String(key)), 'Bold', 10, BLUE);
+      ['Name', 'Signature', 'Date'].forEach((s, i) => { const ly = y + 28 + i * 22; t(+x, ly, s, 'Regular', 9.5, MUTED); line(+x + 52, ly + 3, +x + (R - M - 16) / 2, ly + 3); });
+    });
+    y += slip;
   }
 
   const pages = c.getNumberOfPages();

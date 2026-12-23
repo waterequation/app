@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Copy, Download, Eye, Plus, ReceiptText, RefreshCw, Save, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Copy, Download, Eye, Plus, RefreshCw, Save, Search, Trash2, X } from 'lucide-react';
 import { clean, download, pdfFile, previewTab } from '../lib/docs';
 import { ksh, money, today, totals, withVat } from '../lib/format';
 import { ProductSearch, takeChosen, type Chosen } from '../ProductSearch';
 import { getState, nextNumber, put, reserveNumber, remove, settle, useStore } from '../lib/store';
+import { cap, KINDS, NEXT } from '../lib/kinds';
 import type { Doc, Kind, Product, Settings } from '../lib/types';
 import { go as open } from '../App';
 import { Picker } from '../Picker';
 import { Confirm, Field, useBusy, useToast } from '../ui';
 import { LayoutPicker } from '../LayoutPicker';
 import { WaIcon, WhatsApp } from '../WhatsApp';
-import { STATUSES } from './Documents';
 
 type Line = { key: number; description: string; qty: string; price: string; product?: string };
 type Form = Omit<Doc, 'items' | 'subtotal' | 'vat' | 'total' | 'amount_paid' | 'vat_rate' | 'valid_days' | 'created_at' | 'updated_at' | 'id'>
@@ -21,10 +21,10 @@ const line = (description = '', qty = '1', price = ''): Line => ({ key: ++keys, 
 function blank(kind: Kind, s: Settings): Form {
   const d = s.defaults;
   return {
-    kind, number: '', doc_date: today(), valid_days: kind === 'quotation' ? String(d.valid_days ?? 7) : '', due_date: null,
+    kind, number: '', doc_date: today(), valid_days: KINDS[kind].valid ? String(d.valid_days ?? 7) : '', due_date: null,
     status: kind === 'invoice' ? 'unpaid' : 'draft', customer_id: null, customer_name: '', customer_phone: '', customer_email: '', customer_address: '',
     items: [line()], vat_rate: String(d.vat_rate ?? 16), amount_paid: '0', ...{ intro: '', closing: '', terms: '', remarks: '', layout: {} }, ...d[kind],
-    vat_inclusive: false, prepared_by: d.prepared_by ?? '', quotation_id: null, quotation_number: '', sent_at: null,
+    vat_inclusive: false, customer_ref: '', prepared_by: d.prepared_by ?? '', quotation_id: null, quotation_number: '', sent_at: null,
   };
 }
 const fromDoc = (d: Doc): Form => ({
@@ -32,7 +32,7 @@ const fromDoc = (d: Doc): Form => ({
   customer_id: d.customer_id, customer_name: d.customer_name, customer_phone: d.customer_phone, customer_email: d.customer_email, customer_address: d.customer_address,
   items: d.items.map((i) => line(i.description, String(i.qty), String(i.price))), vat_rate: String(d.vat_rate), amount_paid: String(d.amount_paid),
   intro: d.intro, closing: d.closing, terms: d.terms, remarks: d.remarks, prepared_by: d.prepared_by,
-  quotation_id: d.quotation_id, quotation_number: d.quotation_number, sent_at: d.sent_at, layout: d.layout, vat_inclusive: d.vat_inclusive,
+  customer_ref: d.customer_ref, quotation_id: d.quotation_id, quotation_number: d.quotation_number, sent_at: d.sent_at, layout: d.layout, vat_inclusive: d.vat_inclusive,
 });
 
 const priceOf = (p: Product, inclusive: boolean, rate: number) => withVat(+p.price, p.vat_included, inclusive, rate);
@@ -74,8 +74,12 @@ export function Editor({ kind, id, from, settings }: { kind: Kind; id: string; f
     if (!isNew) return { doc: d, form: fromDoc(d) };
     let form: Form = { ...fromDoc(d), number: '', kind, doc_date: today(), status: start.status, amount_paid: '0', sent_at: null, due_date: null, quotation_id: null, quotation_number: '' };
     if (d.kind !== kind) {
-      const { intro, closing, terms, remarks, valid_days, layout } = start;
-      form = { ...form, intro, closing, terms, remarks, valid_days, layout, quotation_id: d.id, quotation_number: d.number };
+      const { intro, closing, remarks, valid_days, layout } = start;
+      // A proforma or an order keeps the terms that were agreed.
+      const terms = kind === 'proforma' || kind === 'sales_order' ? d.terms : start.terms;
+      form = { ...form, intro, closing, terms, remarks, valid_days, layout, quotation_id: d.id, quotation_number: d.number,
+        // A delivery note may have no prices, so ask for them.
+        items: kind === 'delivery_note' ? form.items : form.items.map((l) => (Number(l.price) > 0 ? l : { ...l, price: '' })) };
     }
     return { doc: null, form };
   });
@@ -123,7 +127,7 @@ function Body({ kind, settings, doc, form, startDirty }: { kind: Kind; settings:
   const rate = Number(f.vat_rate) || 0;
   const sum = totals(items, rate, f.vat_inclusive);
   const paid = Number(f.amount_paid) || 0;
-  const label = kind === 'invoice' ? 'Invoice' : 'Quotation';
+  const { one, many, short, valid, due, statuses } = KINDS[kind], priced = kind !== 'delivery_note';
 
   const people = useMemo(() => [...customers].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ id: c.id, name: c.name, note: c.phone, find: `${c.name} ${c.phone}`.toLowerCase() })), [customers]);
   const goods = useMemo(() => [...products].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })).map((p) => ({
@@ -162,7 +166,7 @@ function Body({ kind, settings, doc, form, startDirty }: { kind: Kind; settings:
     const d = settle({
       ...f, id: saved?.id ?? crypto.randomUUID(), created_at: saved?.created_at ?? new Date().toISOString(), subtotal: 0, vat: 0, total: 0,
       customer_id, customer_name: f.customer_name.trim(), items, vat_rate: rate, amount_paid: kind === 'invoice' ? paid : 0,
-      valid_days: kind === 'quotation' && f.valid_days ? Number(f.valid_days) : null, due_date: f.due_date || null, number,
+      valid_days: valid && f.valid_days ? Number(f.valid_days) : null, due_date: f.due_date || null, number,
     });
     await put('documents', [d]);
     dirty.current = false;
@@ -182,14 +186,15 @@ function Body({ kind, settings, doc, form, startDirty }: { kind: Kind; settings:
   return (
     <form ref={formRef} onSubmit={(e) => { e.preventDefault(); then(); }}>
       <div className="head">
-        <div><a className="back" href={`#/${kind}s`}><ArrowLeft />{label}s</a><h1>{saved ? saved.number : `New ${kind}`}</h1></div>
+        <div><a className="back" href={`#/${kind}s`}><ArrowLeft />{cap(many)}</a><h1>{saved ? saved.number : `New ${one}`}</h1></div>
         <div className="actions">
-          {saved && kind === 'quotation' && <button type="button" className="btn" disabled={busy} onClick={() => then((d) => open(`invoices/new/${d.id}`))}><ReceiptText />Make invoice</button>}
+          {saved && <select className="pick" aria-label="Make another document from this one" value="" disabled={busy} onChange={(e) => { const next = e.target.value; if (next) then((d) => open(`${next}s/new/${d.id}`)); }}>
+            <option value="">Make from this…</option>{NEXT[kind].map((k) => <option key={k} value={k}>{cap(KINDS[k].one)}</option>)}</select>}
           {saved && <button type="button" className="btn" disabled={busy} onClick={() => then((d) => open(`${kind}s/new/${d.id}`))}><Copy />Duplicate</button>}
           {saved && <button type="button" className="btn red" onClick={() => setDeleting(true)}><Trash2 />Delete</button>}
         </div>
       </div>
-      {f.quotation_number && kind === 'invoice' && <p className="note">From quotation {f.quotation_number}.</p>}
+      {f.quotation_number && <p className="note">Made from {f.quotation_number}.</p>}
 
       <section className="card"><h2>Customer</h2>
         <div className="grid">
@@ -202,28 +207,27 @@ function Body({ kind, settings, doc, form, startDirty }: { kind: Kind; settings:
 
       <section className="card"><h2>Details</h2>
         <div className="grid">
-          <Field label={`${label} number`} hint={saved ? undefined : 'Made for you. You can change it.'}><span className="withbtn"><input required={!!saved} placeholder="Making a number…" value={f.number} onChange={(e) => set({ number: e.target.value })} />
+          <Field label={`${short} number`} hint={saved ? undefined : 'Made for you. You can change it.'}><span className="withbtn"><input required={!!saved} placeholder="Making a number…" value={f.number} onChange={(e) => set({ number: e.target.value })} />
             {!saved && <button type="button" className="icon" disabled={busy} onClick={renumber} aria-label="Make another number" title="Make another number"><RefreshCw /></button>}</span></Field>
           <Field label="Date"><input type="date" required value={f.doc_date} onChange={(e) => set({ doc_date: e.target.value })} /></Field>
-          {kind === 'quotation' ? <>
-            <Field label="Valid for (days)"><input type="number" min="1" max="365" value={f.valid_days} onChange={(e) => set({ valid_days: e.target.value })} /></Field>
-            <Field label="Status"><select value={f.status} onChange={(e) => set({ status: e.target.value })}>{STATUSES.quotation.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}</select></Field>
-          </> : <>
-            <Field label="Due date (optional)"><input type="date" min={f.doc_date} value={f.due_date ?? ''} onChange={(e) => set({ due_date: e.target.value || null })} /></Field>
-            <Field label="Amount paid so far (KSh)"><input type="number" min="0" step="0.01" value={f.amount_paid} onChange={(e) => set({ amount_paid: e.target.value })} /></Field>
-          </>}
+          {valid && <Field label="Valid for (days)"><input type="number" min="1" max="365" value={f.valid_days} onChange={(e) => set({ valid_days: e.target.value })} /></Field>}
+          {due && <Field label={`${due} (optional)`}><input type="date" min={f.doc_date} value={f.due_date ?? ''} onChange={(e) => set({ due_date: e.target.value || null })} /></Field>}
+          {kind === 'invoice' ? <Field label="Amount paid so far (KSh)"><input type="number" min="0" step="0.01" value={f.amount_paid} onChange={(e) => set({ amount_paid: e.target.value })} /></Field>
+            : <Field label="Status"><select value={f.status} onChange={(e) => set({ status: e.target.value })}>{statuses.map((s) => <option key={s} value={s}>{cap(s)}</option>)}</select></Field>}
+          {kind !== 'quotation' && <Field label="Customer’s order number or LPO (optional)"><input value={f.customer_ref} onChange={(e) => set({ customer_ref: e.target.value })} /></Field>}
         </div></section>
 
       <section className="card"><h2>Items</h2>
-        <label className="vatmode">Item prices are <select value={f.vat_inclusive ? 'in' : 'ex'} onChange={(e) => setInclusive(e.target.value === 'in')}>
-          <option value="ex">before VAT (VAT is added)</option><option value="in">with VAT already included</option></select></label>
+        {!priced && <p className="muted">Prices are optional and stay off a delivery note, unless you tick them under “What appears on the PDF”.</p>}
+        {priced && <label className="vatmode">Item prices are <select value={f.vat_inclusive ? 'in' : 'ex'} onChange={(e) => setInclusive(e.target.value === 'in')}>
+          <option value="ex">before VAT (VAT is added)</option><option value="in">with VAT already included</option></select></label>}
         <div className="lines">
           <div className="lhead" aria-hidden="true"><span>Description</span><span>Qty</span><span>Unit price (KSh)</span><span>Amount</span><span /></div>
           {f.items.map((l, i) => (
             <div className="lrow" key={l.key}>
               <label><span>Description</span><Picker required value={l.description} options={goods} onText={(description) => setLine(l.key, { description, product: undefined })} onPick={(pid) => pickProduct(l, pid)} /></label>
               <label><span>Qty</span><input required type="number" min="0.01" step="0.01" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} /></label>
-              <label><span>Unit price (KSh)</span><input required type="number" min="0" step="0.01" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value, product: undefined })} /></label>
+              <label><span>Unit price (KSh)</span><input required={priced} type="number" min="0" step="0.01" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value, product: undefined })} /></label>
               <output>{money(items[i].qty * items[i].price)}</output>
               <button type="button" className="icon red" disabled={f.items.length === 1} onClick={() => set({ items: f.items.filter((x) => x.key !== l.key) })} aria-label={`Remove item ${i + 1}`}><X /></button>
             </div>))}
@@ -231,12 +235,12 @@ function Body({ kind, settings, doc, form, startDirty }: { kind: Kind; settings:
         <div className="under">
           <div className="actions"><button type="button" className="btn primary" onClick={() => setSearching(true)}><Search />Search products</button>
             <button type="button" className="btn" onClick={() => set({ items: [...f.items, line()] })}><Plus />Add item</button></div>
-          <dl className="sums">
+          {(priced || sum.total > 0) && <dl className="sums">
             <div><dt>{f.vat_inclusive ? 'Before VAT' : 'Subtotal'}</dt><dd>{money(sum.subtotal)}</dd></div>
             <div><dt><label>VAT % <input type="number" min="0" max="100" step="0.01" value={f.vat_rate} onChange={(e) => set({ vat_rate: e.target.value })} /></label></dt><dd>{money(sum.vat)}</dd></div>
             {paid > 0 && kind === 'invoice' && <div><dt>Paid</dt><dd>{money(paid)}</dd></div>}
             <div className="grand"><dt>{kind === 'invoice' ? 'Amount due' : 'Grand total'}</dt><dd>{ksh(sum.total - (kind === 'invoice' ? paid : 0))}</dd></div>
-          </dl>
+          </dl>}
         </div></section>
 
       <section className="card"><h2>Wording</h2>

@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { db } from './supabase';
 import type { Customer, Doc, Kind, Product, Role, Settings } from './types';
 import { cents, totals } from './format';
+import { complete, KINDS } from './kinds';
 
 export type Table = 'documents' | 'customers' | 'products';
 type Rows = { documents: Doc[]; customers: Customer[]; products: Product[] };
@@ -31,7 +32,8 @@ const kv = async <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
   const r = fn(t.objectStore('kv'));
   return new Promise((ok, no) => { t.oncomplete = () => ok(r?.result as T); t.onerror = t.onabort = () => no(new Error('This device could not save. Free some space and try again.')); });
 };
-const read = async (): Promise<Saved> => ({ ...empty, ...(await kv<Saved | undefined>('readonly', (s) => s.get(user))) });
+const read = (): Promise<Saved> => (async () => ({ ...empty, ...(await kv<Saved | undefined>('readonly', (s) => s.get(user))) }))()
+  .then((s: Saved) => (s.settings ? { ...s, settings: complete(s.settings) } : s));
 const alone = <T>(name: string, fn: () => Promise<T>): Promise<T> => (navigator.locks ? navigator.locks.request(name, fn) as Promise<T> : fn());
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('water-equation') : null;
 
@@ -89,7 +91,7 @@ export async function nextNumber(kind: Kind, day: string) {
     device = [...crypto.getRandomValues(new Uint8Array(4))].map((n) => letters[n % 32]).join('');
     localStorage.setItem('we-device', device);
   }
-  const start = `${kind === 'invoice' ? 'INV' : 'WES'}-${day.replaceAll('-', '')}-${device}`;
+  const start = `${KINDS[kind].prefix}-${day.replaceAll('-', '')}-${device}`;
   const key = `we-count-${start}`;
   let n = Number(localStorage.getItem(key)) || 0;
   do n++; while (state.documents.some((d) => d.number === `${start}${n}`));
@@ -126,9 +128,10 @@ async function everything<T>(table: Table): Promise<T[]> {
 
 async function push() {
   const s = await read();
-  // Customers go before the documents that use them, and quotations before their invoices. Deletions go last.
-  const rank = (w: Waiting) => (w.del ? 9 : w.table !== 'documents' ? 0 : s.documents.find((d) => d.id === w.id)?.kind === 'invoice' ? 2 : 1);
-  for (const w of [...s.waiting].sort((a, b) => rank(a) - rank(b) || a.stamp - b.stamp)) {
+  // Customers go before the documents that use them, and a document before the ones made from it. Deletions go last.
+  const rank = (w: Waiting) => (w.del ? 2 : w.table !== 'documents' ? 0 : 1);
+  const born = (w: Waiting) => s.documents.find((d) => d.id === w.id)?.created_at ?? '';
+  for (const w of [...s.waiting].sort((a, b) => rank(a) - rank(b) || born(a).localeCompare(born(b)) || a.stamp - b.stamp)) {
     let error: Problem | null = null;
     if (w.del) {
       ({ error } = await db.from(w.table).delete().eq('id', w.id).abortSignal(limit()));
@@ -172,7 +175,7 @@ async function pull() {
     };
     return {
       documents: merge('documents', documents, s.documents), customers: merge('customers', customers, s.customers), products: merge('products', products, s.products),
-      settings: set1 as Settings, role: (me.data?.role ?? 'staff') as Role, synced: new Date().toISOString(),
+      settings: complete(set1 as Settings), role: (me.data?.role ?? 'staff') as Role, synced: new Date().toISOString(),
     };
   });
 }
