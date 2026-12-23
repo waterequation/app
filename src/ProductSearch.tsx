@@ -35,7 +35,7 @@ export function ProductSearch({ onAdd, onClose }: { onAdd: (c: Chosen[]) => void
       <ul className="found">
         {found.slice(0, limit).map((p) => (
           <li key={p.id} className={p.id in qty ? 'on' : ''}>
-            <label><input type="checkbox" checked={p.id in qty} onChange={() => tick(p.id)} /><span>{p.name}<small>{ksh(p.price)} {p.vat_included ? 'with VAT' : '+ VAT'}{p.stock != null && `, ${Number(p.stock)} in stock`}{p.notes && `. ${p.notes}`}</small></span></label>
+            <label><input type="checkbox" checked={p.id in qty} onChange={() => tick(p.id)} /><span>{p.name}<small>{+p.price > 0 ? `${ksh(p.price)} ${p.vat_included ? 'with VAT' : '+ VAT'}` : 'No price yet'}{p.stock != null && `, ${Number(p.stock)} in stock`}{p.notes && +p.price > 0 && `. ${p.notes}`}</small></span></label>
             {p.id in qty && <input type="number" min="0.01" step="0.01" aria-label={`Quantity of ${p.name}`} value={qty[p.id]} onChange={(e) => setQty({ ...qty, [p.id]: e.target.value })} />}
           </li>))}
         {found.length > limit && <li><button type="button" className="link" onClick={() => setLimit(limit + 100)}>Show more ({found.length - limit})</button></li>}

@@ -30,7 +30,20 @@ export const pdfName = (d: Pick<Doc, 'number' | 'customer_name'>) => `${d.number
 
 export async function makePdf(d: Doc, co: Company): Promise<Blob> {
   const [{ jsPDF }, files] = await Promise.all([import('jspdf'), load()]);
-  const c: jsPDF = new jsPDF({ unit: 'pt', format: 'a4', compress: true });
+  const draw = (tight: number) => layOut(d, co, files, jsPDF, tight);
+  // Close the gaps a little at a time when that saves a page. Words keep their size.
+  const normal = draw(1);
+  let best = normal;
+  if (normal.getNumberOfPages() > 1) {
+    const fewest = draw(TIGHTEST).getNumberOfPages();
+    if (fewest < normal.getNumberOfPages()) for (let k = 0.95; ; k -= 0.05) { best = draw(Math.max(k, TIGHTEST)); if (best.getNumberOfPages() <= fewest || k <= TIGHTEST) break; }
+  }
+  return best.output('blob');
+}
+const TIGHTEST = 0.7;
+
+function layOut(d: Doc, co: Company, files: string[], JsPDF: typeof jsPDF, k: number): jsPDF {
+  const c: jsPDF = new JsPDF({ unit: 'pt', format: 'a4', compress: true });
   (['Regular', 'Medium', 'Bold'] as const).forEach((w, i) => { c.addFileToVFS(`${w}.ttf`, files[i]); c.addFont(`${w}.ttf`, w, 'normal'); });
   const invoice = d.kind === 'invoice';
   const { show, text } = reader(d.kind, d.layout);
@@ -39,7 +52,9 @@ export async function makePdf(d: Doc, co: Company): Promise<Blob> {
   c.setProperties({ title: `${title} ${d.number}`, author: co.name });
 
   const W = c.internal.pageSize.getWidth(), H = c.internal.pageSize.getHeight();
-  const M = 45, R = W - M, BOTTOM = H - 48;
+  const M = 45, R = W - M, BOTTOM = H - 44;
+  /** Row heights shrink less than empty space, so lines never touch. */
+  const g = (n: number) => n * k, row = (n: number, least: number) => Math.max(least, n * k);
 
   const font = (f: Weight, z: number) => { c.setFont(f, 'normal'); c.setFontSize(z); };
   const t = (x: number, y: number, s: string, f: Weight = 'Regular', z = 9.5, col = NAVY, align: 'left' | 'right' | 'center' = 'left') => {
@@ -77,18 +92,18 @@ export async function makePdf(d: Doc, co: Company): Promise<Blob> {
   font('Bold', 9);
   const lx = vx - Math.max(62, ...contact.map(([k]) => c.getTextWidth(k) + 8));
   contact.forEach(([k], i) => t(lx, 44 + i * 15, k, 'Bold', 9, BLUE));
-  const ty0 = show('logo') || contact.length ? 146 : 60;
+  const ty0 = show('logo') || contact.length ? 124 + g(22) : 60;
   if (show('title')) t(W / 2, ty0, title, 'Bold', 28, BLUE, 'center');
-  y = show('title') ? ty0 + 16 : ty0 - 28;
+  y = show('title') ? ty0 + g(16) : ty0 - 28;
   if (d.intro && show('intro')) {
     const ls = wrap(d.intro, R - M, 'Regular', 9.5);
     ls.forEach((s, i) => t(M, y + 12 + i * 14, s));
     y += 12 + ls.length * 14;
   }
-  y += 8;
+  y += k < 1 ? 0 : 8;
 
   // Customer and document details
-  const p = 12, hh = 25;
+  const p = 12, hh = row(25, 20), wl = row(15, 12.5), nm = row(20, 16);
   const facts = (invoice
     ? [['number', d.number], ['date', day(d.doc_date)], ['ref', d.quotation_number], ['due', day(d.due_date)]]
     : [['number', d.number], ['date', day(d.doc_date)], ['valid', d.valid_days ? `${d.valid_days} day${d.valid_days > 1 ? 's' : ''}` : '']])
@@ -99,17 +114,17 @@ export async function makePdf(d: Doc, co: Company): Promise<Blob> {
     const name = left ? wrap(d.customer_name, lw, 'Bold', 11.5) : [];
     const who = left ? [show('c_address') && d.customer_address, show('c_phone') && d.customer_phone, show('c_email') && d.customer_email]
       .filter((s): s is string => !!s).flatMap((s) => wrap(s, lw, 'Regular', 9.5)) : [];
-    const body = Math.max(left && right ? 81 : 0, left ? 20 + name.length * 15 + who.length * 15 : 0, right ? facts.length * 25 : 0);
+    const body = Math.max(left && right ? g(81) : 0, left ? nm + name.length * wl + who.length * wl : 0, right ? facts.length * row(25, 18) : 0);
     line(M, y + hh, R, y + hh);
     if (left) {
-      t(M + p, y + 16.5, text('customer'), 'Bold', 10);
-      name.forEach((s, i) => t(M + p, y + hh + 20 + i * 15, s, 'Bold', 11.5));
-      who.forEach((s, i) => t(M + p, y + hh + 23 + name.length * 15 + i * 15, s));
+      t(M + p, y + hh / 2 + 4, text('customer'), 'Bold', 10);
+      name.forEach((s, i) => t(M + p, y + hh + nm + i * wl, s, 'Bold', 11.5));
+      who.forEach((s, i) => t(M + p, y + hh + nm + 3 * k + name.length * wl + i * wl, s));
     }
     if (right) {
       font('Regular', 9.5);
       const lv = mid + Math.min(150, Math.max(88, ...facts.map(([k]) => c.getTextWidth(k) + 2 * p))), rh = body / facts.length;
-      t(mid + p, y + 16.5, text('details'), 'Bold', 10);
+      t(mid + p, y + hh / 2 + 4, text('details'), 'Bold', 10);
       facts.forEach(([k, v], i) => {
         const ry = y + hh + i * rh;
         if (i) line(mid, ry, R, ry);
@@ -120,7 +135,7 @@ export async function makePdf(d: Doc, co: Company): Promise<Blob> {
       if (left) line(mid, y, mid, y + hh + body);
     }
     frame(y, hh + body);
-    y += hh + body + 20;
+    y += hh + body + g(20);
   }
 
   // Items. The table carries on over as many pages as it needs, with its header on each.
@@ -135,29 +150,30 @@ export async function makePdf(d: Doc, co: Company): Promise<Blob> {
   }
   const at = (o: Col) => (o.align === 'left' ? o.x + p : o.align === 'right' ? o.x + o.w - p : o.x + o.w / 2);
   const V = [0, 0, R - 222, R - 122];
+  const ih = row(28, 22);
   let top = 0;
   const head = () => {
-    top = y; bar(y, 28);
+    top = y; bar(y, ih);
     cols.forEach((o) => {
       let z = 9; font('Bold', z);
       while (c.getTextWidth(text(o.key)) > o.w - 8 && z > 6) font('Bold', (z -= 0.5));
-      t(at(o), y + 18, text(o.key), 'Bold', z, onMain, o.align);
+      t(at(o), y + ih / 2 + 4, text(o.key), 'Bold', z, onMain, o.align);
     });
-    y += 28;
+    y += ih;
   };
   const dw = cols.find((o) => o.key === 'col_desc')!.w;
   const rows = d.items.map((it) => ({ it, ls: wrap(it.description, dw - 2 * p, 'Regular', 10) }));
-  const rowH = (n: number) => Math.max(32, 18 + n * 14);
-  if (y + 28 + rowH(rows[0].ls.length) > BOTTOM) newPage();
+  const rowH = (n: number) => row(32, 21) + (n - 1) * 13;
+  if (y + ih + rowH(rows[0].ls.length) > BOTTOM) newPage();
   head();
   rows.forEach(({ it, ls }, i) => {
     const h = rowH(ls.length);
     if (y + h > BOTTOM) { frame(top, y - top); newPage(); head(); }
-    if (y > top + 28) line(M, y, R, y);
+    if (y > top + ih) line(M, y, R, y);
     const mid = y + h / 2 + 3.5;
     const values: Record<string, string> = { col_no: String(i + 1), col_qty: String(Number(it.qty)), col_price: money(it.price), col_amount: money(it.qty * it.price) };
     cols.forEach((o, n) => {
-      if (o.key === 'col_desc') ls.forEach((s, j) => t(at(o), mid - ((ls.length - 1) * 14) / 2 + j * 14, s, 'Regular', 10));
+      if (o.key === 'col_desc') ls.forEach((s, j) => t(at(o), mid - ((ls.length - 1) * 13) / 2 + j * 13, s, 'Regular', 10));
       else t(at(o), mid, values[o.key], 'Regular', 10, NAVY, o.align);
       if (n) line(o.x, y, o.x, y + h);
     });
@@ -171,13 +187,14 @@ export async function makePdf(d: Doc, co: Company): Promise<Blob> {
   if (show('vat') && Number(d.vat_rate) > 0) sums.push([`${text('vat')} (${Number(d.vat_rate)}%)`, money(d.vat)]);
   if (show('paid') && paid > 0) sums.push(['Total', money(d.total)], [text('paid'), money(paid)]);
   const words = show('words') ? wrap(inWords(d.total - paid > 0 ? d.total - paid : d.total), V[2] - M - 2 * p, 'Bold', 10.5) : [];
-  const gh = show('total') ? 34 : 0;
-  const th = Math.max(sums.length * 25 + gh, words.length ? 40 + words.length * 16 : 0);
+  const wt = row(28, 22);
+  const gh = show('total') ? row(34, 25) : 0;
+  const th = Math.max(sums.length * row(25, 18) + gh, words.length ? wt + words.length * 15 + g(10) : 0);
   if (th) {
     if (y + th > BOTTOM) { frame(top, y - top); newPage(); top = y; } else line(M, y, R, y);
     if (words.length) {
-      t(M + p, y + 24, text('words'), 'Regular', 9.5, MUTED);
-      words.forEach((s, i) => t(M + p, y + 43 + i * 16, s, 'Bold', 10.5));
+      t(M + p, y + row(24, 16), text('words'), 'Regular', 9.5, MUTED);
+      words.forEach((s, i) => t(M + p, y + wt + 14 * k + i * 15, s, 'Bold', 10.5));
     }
     const sh = sums.length ? (th - gh) / sums.length : 0;
     sums.forEach(([k, v], i) => {
@@ -203,10 +220,10 @@ export async function makePdf(d: Doc, co: Company): Promise<Blob> {
   if (d.closing && show('closing')) {
     const ls = wrap(d.closing, R - M, 'Medium', 10);
     need(12 + ls.length * 14);
-    ls.forEach((s, i) => t(M, y + 19 + i * 14, s, 'Medium', 10));
-    y += 5 + ls.length * 14;
+    ls.forEach((s, i) => t(M, y + row(19, 15) + i * 14, s, 'Medium', 10));
+    y += row(5, 2) + ls.length * 14;
   }
-  y += 15;
+  y += g(15);
 
   // Payment details, with the terms beside them when there are any
   const cw = (R - M - 16) / 2, half = M + cw + 16;
@@ -219,56 +236,66 @@ export async function makePdf(d: Doc, co: Company): Promise<Blob> {
     const k = at > 0 ? s.slice(0, at).trim() : '', v = at > 0 ? s.slice(at + 1).trim() : s;
     return k ? wrap(v, cw - 88, 'Bold', 9).map((l, i) => [i ? '' : k, l]) : wrap(v, cw, 'Bold', 9).map((l) => ['', l, 'full']);
   });
+  const pl = row(15, 12.5), tl = row(15.5, 12.5), ph = row(43, 35), pt = row(23, 17);
   const stacked = terms.length > 0;
   const rx = bank.length || mpesa.length ? half : stacked ? M : half;
-  const bankH = bank.length ? 16 + bank.length * 15 : 0, mpesaH = mpesa.length ? 16 + mpesa.length * 15 : 0;
-  const payH = !bankH && !mpesaH ? 0 : 38 + (stacked ? bankH + mpesaH + (bankH && mpesaH ? 7 : 0) : Math.max(bankH, mpesaH));
-  const termH = stacked ? 32 + terms.length * 15.5 : 0;
+  const bankH = bank.length ? pl + 1 + bank.length * pl : 0, mpesaH = mpesa.length ? pl + 1 + mpesa.length * pl : 0;
+  const payH = !bankH && !mpesaH ? 0 : ph - g(5) + (stacked ? bankH + mpesaH + (bankH && mpesaH ? g(7) : 0) : Math.max(bankH, mpesaH));
+  const termH = stacked ? ph - g(11) + terms.length * tl : 0;
   if (payH || termH) {
     need(Math.min(Math.max(payH, termH), BOTTOM - 40));
     if (payH) {
       box(M, y, stacked ? cw : R - M, payH, PALE, 8);
-      t(M + 16, y + 23, text('payment'), 'Bold', 12, BLUE);
-      let by = y + 43;
-      if (bankH) { t(M + 16, by, text('bank'), 'Bold', 9, RUST); bank.forEach(([k, v], i) => kv(M + 16, by + 16 + i * 15, k, v, 84)); }
+      t(M + 16, y + pt, text('payment'), 'Bold', 12, BLUE);
+      let by = y + ph;
+      if (bankH) { t(M + 16, by, text('bank'), 'Bold', 9, RUST); bank.forEach(([k, v], i) => kv(M + 16, by + pl + 1 + i * pl, k, v, 84)); }
       const mx = stacked || !bankH ? M + 16 : rx;
-      if (stacked && bankH) by += bankH + 7;
-      if (mpesaH) { t(mx, by, text('mpesa'), 'Bold', 9, RUST); mpesa.forEach(([k, v], i) => kv(mx, by + 16 + i * 15, k, v, 84)); }
+      if (stacked && bankH) by += bankH + g(7);
+      if (mpesaH) { t(mx, by, text('mpesa'), 'Bold', 9, RUST); mpesa.forEach(([k, v], i) => kv(mx, by + pl + 1 + i * pl, k, v, 84)); }
     }
     if (stacked) {
-      t(rx, y + 23, text('terms'), 'Bold', 12, BLUE);
-      const start = y; let ty = y + 43, spilled = false;
+      t(rx, y + pt, text('terms'), 'Bold', 12, BLUE);
+      const start = y; let ty = y + ph, spilled = false;
       terms.forEach(([k, v, full]) => {
         if (ty > BOTTOM) { newPage(); ty = y + 10; spilled = true; }
         if (full) t(rx, ty, v, 'Bold', 9); else kv(rx, ty, k, v, 88, 9);
-        ty += 15.5;
+        ty += tl;
       });
       y = spilled ? ty : start + Math.max(payH, termH);
     } else y += payH;
-    y += 22;
+    y += row(22, 17);
   }
 
   // Remarks. **double stars** make words bold.
-  const remarks = (show('remarks') ? d.remarks : '').split('\n').map((s) => s.trim()).filter(Boolean);
-  if (remarks.length) {
-    need(36); t(M, y, text('remarks'), 'Bold', 12, BLUE); y += 17;
-    remarks.forEach((r, i) => {
-      need(14);
-      t(M, y, `${i + 1}.`, 'Bold', 9, MUTED);
-      let x = M + 15;
-      r.split('**').forEach((seg, j) => {
-        const f: Weight = j % 2 ? 'Bold' : 'Regular';
-        for (const word of seg.split(/(?<= )/)) {
-          font(f, 8.9);
-          if (x + c.getTextWidth(word.trimEnd()) > R && x > M + 15) { y += 13.5; need(14); x = M + 15; }
-          t(x, y, word, f, 8.9); x += c.getTextWidth(word);
-        }
-      });
-      y += 14;
+  type Bit = [x: number, word: string, f: Weight];
+  const remarks = (show('remarks') ? d.remarks : '').split('\n').map((s) => s.trim()).filter(Boolean).map((r) => {
+    const lines: Bit[][] = [[]]; let x = M + 15;
+    r.split('**').forEach((seg, j) => {
+      const f: Weight = j % 2 ? 'Bold' : 'Regular';
+      for (const word of seg.split(/(?<= )/)) {
+        font(f, 8.9);
+        if (x + c.getTextWidth(word.trimEnd()) > R && x > M + 15) { lines.push([]); x = M + 15; }
+        lines[lines.length - 1].push([x, word, f]); x += c.getTextWidth(word);
+      }
     });
+    return lines;
+  });
+  const signed = !!d.prepared_by && show('prepared'), rl = row(14, 11.8);
+  const count = remarks.reduce((n, l) => n + l.length, 0);
+  // The remarks and the name under them stay together, so a page never holds a lone last line.
+  const last = (count ? row(17, 14) + (count - 1) * rl : 0) + (signed ? row(22, 16) : 0);
+  if (y + last > BOTTOM && last < BOTTOM - 60) newPage();
+  if (count) {
+    t(M, y, text('remarks'), 'Bold', 12, BLUE); y += row(17, 14);
+    remarks.forEach((lines, i) => lines.forEach((bits, n) => {
+      if (y > BOTTOM) newPage();
+      if (!n) t(M, y, `${i + 1}.`, 'Bold', 9, MUTED);
+      bits.forEach(([x, word, f]) => t(x, y, word, f, 8.9));
+      y += rl;
+    }));
   }
-  if (d.prepared_by && show('prepared')) {
-    y += 8; if (y > H - 42) newPage();
+  if (signed) {
+    y += row(22, 16) - rl; if (y > BOTTOM) newPage();
     t(M, y, text('prepared'), 'Regular', 9.5, MUTED); t(M + c.getTextWidth(text('prepared')) + 9, y, d.prepared_by, 'Bold', 10);
   }
 
@@ -278,5 +305,5 @@ export async function makePdf(d: Doc, co: Company): Promise<Blob> {
     t(M, H - 13, co.name, 'Bold', 9, onMain);
     t(R, H - 13, pages > 1 ? `${d.number}  |  Page ${i} of ${pages}` : co.website, 'Medium', 9, onMain, 'right');
   }
-  return c.output('blob');
+  return c;
 }

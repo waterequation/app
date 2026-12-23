@@ -36,12 +36,14 @@ const fromDoc = (d: Doc): Form => ({
 });
 
 const priceOf = (p: Product, inclusive: boolean, rate: number) => withVat(+p.price, p.vat_included, inclusive, rate);
+/** Left empty when the product has no price yet, so the form asks for one. */
+const fill = (p: Product, inclusive: boolean, rate: number) => (+p.price > 0 ? String(priceOf(p, inclusive, rate)) : '');
 /** Rewrites prices that came from saved products. Typed prices stay as typed. */
 const reprice = (f: Form, inclusive: boolean, products: Product[]): Form => {
   const rate = Number(f.vat_rate) || 0;
   return { ...f, vat_inclusive: inclusive, items: f.items.map((l) => {
     const p = products.find((x) => x.id === l.product);
-    return p && Number(l.price) === priceOf(p, f.vat_inclusive, rate) ? { ...l, price: String(priceOf(p, inclusive, rate)) } : l;
+    return p && +p.price > 0 && Number(l.price) === priceOf(p, f.vat_inclusive, rate) ? { ...l, price: fill(p, inclusive, rate) } : l;
   }) };
 };
 /**
@@ -55,7 +57,7 @@ function modeWith(f: Form, coming: Product[], fixed: boolean) {
 }
 function addProducts(f: Form, chosen: Chosen[], products: Product[], fixed: boolean): Form {
   const base = reprice({ ...f, items: f.items.filter((l) => l.description.trim() || Number(l.price) > 0) }, modeWith(f, chosen.map((c) => c.product), fixed), products);
-  const added = chosen.map(({ product: p, qty }): Line => ({ ...line(p.name, String(qty), String(priceOf(p, base.vat_inclusive, Number(f.vat_rate) || 0))), product: p.id }));
+  const added = chosen.map(({ product: p, qty }): Line => ({ ...line(p.name, String(qty), fill(p, base.vat_inclusive, Number(f.vat_rate) || 0)), product: p.id }));
   return { ...base, items: [...base.items, ...added] };
 }
 
@@ -125,7 +127,7 @@ function Body({ kind, settings, doc, form, startDirty }: { kind: Kind; settings:
 
   const people = useMemo(() => [...customers].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ id: c.id, name: c.name, note: c.phone, find: `${c.name} ${c.phone}`.toLowerCase() })), [customers]);
   const goods = useMemo(() => [...products].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })).map((p) => ({
-    id: p.id, name: p.name, note: `${ksh(p.price)}${p.vat_included ? ' with VAT' : ' + VAT'}${p.stock != null ? `, ${Number(p.stock)} in stock` : ''}`, find: `${p.name} ${p.brand} ${p.category}`.toLowerCase(),
+    id: p.id, name: p.name, note: `${+p.price > 0 ? ksh(p.price) + (p.vat_included ? ' with VAT' : ' + VAT') : 'No price yet'}${p.stock != null ? `, ${Number(p.stock)} in stock` : ''}`, find: `${p.name} ${p.brand} ${p.category}`.toLowerCase(),
   })), [products]);
   const typeCustomer = (name: string) => {
     const c = customers.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
@@ -139,7 +141,7 @@ function Body({ kind, settings, doc, form, startDirty }: { kind: Kind; settings:
     const p = products.find((x) => x.id === pid)!;
     const others = { ...f, items: f.items.map((x) => (x.key === l.key ? { ...x, price: '', product: undefined } : x)) };
     const next = reprice(others, modeWith(others, [p], chose.current), products);
-    set({ ...next, items: next.items.map((x) => (x.key === l.key ? { ...x, description: p.name, price: String(priceOf(p, next.vat_inclusive, rate)), product: p.id } : x)) });
+    set({ ...next, items: next.items.map((x) => (x.key === l.key ? { ...x, description: p.name, price: fill(p, next.vat_inclusive, rate), product: p.id } : x)) });
   };
   const setInclusive = (inclusive: boolean) => { chose.current = true; set(reprice(f, inclusive, products)); };
 

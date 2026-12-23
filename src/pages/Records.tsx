@@ -90,7 +90,7 @@ export function Products() {
           <select aria-label="Brand" value={brand} onChange={(e) => setBrand(e.target.value)}><option value="">All brands</option>{names('brand').map((n) => <option key={n}>{n}</option>)}</select></>}
         bulk={(chosen, clear) => <><button className="btn" onClick={() => startWith(chosen, 'quotation')}><FileText />New quotation</button><button className="btn" onClick={() => startWith(chosen, 'invoice')}><ReceiptText />New invoice</button><button className="btn" onClick={() => setPricing({ rows: chosen, clear })}><Percent />Change prices</button></>}
         cols={[{ label: 'Category', cell: (r) => <>{[r.category, r.brand].filter(Boolean).join(', ')}{r.notes && <small>{r.notes}</small>}</> }, { label: 'In stock', num: true, cell: (r) => (r.stock == null ? '' : <span data-label="In stock: ">{Number(r.stock)}</span>) },
-          { label: 'Price', num: true, cell: (r) => <>{ksh(r.price)}<small>{r.vat_included ? 'with VAT' : '+ VAT'}</small></> }]}
+          { label: 'Price', num: true, cell: (r) => (+r.price > 0 ? <>{ksh(r.price)}<small>{r.vat_included ? 'with VAT' : '+ VAT'}</small></> : 'No price yet') }]}
         warn="This cannot be undone. Quotations and invoices already made are not changed." form={(row, close) => <EditProduct row={row} brands={names('brand')} groups={names('category')} onClose={close} />} />
       {pricing && <Pricing {...pricing} onClose={() => setPricing(null)} />}
     </>

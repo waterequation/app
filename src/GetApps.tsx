@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, Globe, MonitorDown, Smartphone } from 'lucide-react';
+import { Download, Globe, Laptop, MonitorDown, Smartphone } from 'lucide-react';
 import { isApp, isDesktop } from './lib/native';
 
 const FILES = 'https://github.com/waterequation/app/raw/main/downloads/';
@@ -29,25 +29,46 @@ export function InstallHere() {
   return <div className="install">{can ? <button type="button" className="btn" onClick={() => { void offer?.prompt(); }}><MonitorDown />Install this app</button> : <small>To install this app: {how[0].toLowerCase() + how.slice(1)}</small>}</div>;
 }
 
-/** Where a super admin gets the Android and Windows apps. */
-export function GetApps() {
-  const can = useOffer();
+const APK = `${FILES}water-equation.apk`;
+function useLatest() {
   const [latest, setLatest] = useState(0);
   useEffect(() => { fetch(LATEST).then((r) => r.json()).then((v) => setLatest(Number(v.android) || 0)).catch(() => {}); }, []);
-  const newer = isApp && mine > 0 && latest > mine;
+  return { latest, newer: isApp && mine > 0 && latest > mine };
+}
+
+/** Tells people on Android that a newer version is out. Windows and the browser update by themselves. */
+export function UpdateNote() {
+  const { latest, newer } = useLatest();
+  return newer ? <p className="note update"><span>Version 1.{latest} of the app is ready. You have 1.{mine}. Your data stays when you update.</span><a className="btn primary" href={APK} target="_blank" rel="noreferrer"><Download />Download update</a></p> : null;
+}
+
+/** Where a super admin gets the apps. */
+export function InstallPage() {
+  const can = useOffer();
+  const { latest } = useLatest();
+  const browser = !isApp && !isDesktop;
   return (
-    <section className="card"><h2>Get the apps</h2>
+    <>
+      <div className="head"><div><h1>Install the app</h1><p>Open Water Equation from your phone or laptop. All apps share the same data and work offline.</p></div></div>
+      <UpdateNote />
       <div className="apps">
-        <div><h3><Smartphone />Android app{latest > 0 && ` 1.${latest}`}</h3>
-          <p>{newer ? `You have version 1.${mine}. Download the new one and open it to update. Your data stays.` : 'Download on an Android phone, open the file and allow the install. Works offline.'}</p>
-          <a className={newer ? 'btn primary' : 'btn'} href={`${FILES}water-equation.apk`} target="_blank" rel="noreferrer"><Download />{newer ? 'Download update' : 'Download Android app'}</a></div>
-        <div><h3><MonitorDown />Windows app</h3>
-          <p>{isDesktop ? 'You are using it now. It updates by itself.' : 'Download on a Windows laptop or computer and open the file to install. Works offline and updates by itself.'}</p>
-          <a className="btn" href={WINDOWS} target="_blank" rel="noreferrer"><Download />Download Windows app</a></div>
-        {!isApp && !isDesktop && <div><h3><Globe />In this browser</h3>
-          <p>{installed() ? 'Installed on this device. It updates by itself and works offline.' : can ? 'Installs this page with its own icon. Works offline and updates by itself.' : how}</p>
-          {can && <button className="btn" onClick={() => { void offer?.prompt(); }}><MonitorDown />Install</button>}</div>}
+        <section className="card"><Smartphone /><h2>Android app{latest > 0 && ` 1.${latest}`}</h2>
+          <p>Save the APK, then open it from Downloads to install. Needs Android 7 or later.</p>
+          <a className="btn primary" href={APK} target="_blank" rel="noreferrer"><Download />Download Android APK</a></section>
+        <section className="card"><Laptop /><h2>Web app for laptop</h2>
+          <p>{isDesktop ? 'You are using it now, and it updates by itself. Download it again for another laptop.' : 'For a Windows laptop or computer. Open the downloaded file to install it. It updates by itself.'}</p>
+          <a className="btn primary" href={WINDOWS} target="_blank" rel="noreferrer"><Download />Download web app</a></section>
       </div>
-    </section>
+      <h2 className="sub">How to install</h2>
+      <div className="apps">
+        <section className="card"><Smartphone /><h2>Android phone</h2>
+          <ol><li>Tap <strong>Download Android APK</strong>.</li><li>Open the file from Downloads.</li><li>If the phone asks, allow installs from this source.</li><li>Tap <strong>Install</strong>, open the app and sign in.</li></ol></section>
+        <section className="card"><Laptop /><h2>Windows laptop</h2>
+          <ol><li>Click <strong>Download web app</strong>.</li><li>Open <strong>Water-Equation-Setup.exe</strong>.</li><li>If Windows shows a blue box, click <strong>More info</strong>, then <strong>Run anyway</strong>.</li><li>Open <strong>Water Equation</strong> from the desktop and sign in.</li></ol></section>
+        {browser && <section className="card"><Globe /><h2>In this browser</h2>
+          <p>{installed() ? 'Installed on this device. It updates by itself.' : can ? 'Adds this page with its own icon.' : how}</p>
+          {can && <button className="btn" onClick={() => { void offer?.prompt(); }}><MonitorDown />Install from browser</button>}</section>}
+      </div>
+    </>
   );
 }

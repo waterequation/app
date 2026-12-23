@@ -3,13 +3,13 @@ import { clean } from '../lib/docs';
 import { useStore } from '../lib/store';
 import { day, ksh, today } from '../lib/format';
 import type { Doc } from '../lib/types';
-import { GetApps } from '../GetApps';
+import { UpdateNote } from '../GetApps';
 import { Badge } from '../ui';
 
 type Row = Doc;
 
 export function Dashboard() {
-  const { documents, customers, role } = useStore();
+  const { documents, customers } = useStore();
   const data = { docs: [...documents].map(clean).sort((a, b) => b.created_at.localeCompare(a.created_at)), customers: customers.length };
 
   const now = today(), month = now.slice(0, 7);
@@ -39,13 +39,13 @@ export function Dashboard() {
         <div className="actions"><span className="date"><CalendarDays />{new Date().toLocaleDateString('en-GB', { timeZone: 'Africa/Nairobi', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>
           <a className="btn" href="#/quotations/new"><Plus />New quotation</a><a className="btn primary" href="#/invoices/new"><Plus />New invoice</a></div>
       </div>
+      <UpdateNote />
       <div className="stats">{stats.map(([label, value, Icon, tone]) => (
         <div className="card stat" key={label}><i className={tone}><Icon /></i><div><span>{label}</span><strong>{value}</strong></div></div>))}</div>
       <div className="two">
         <section className="card"><h2>Recent documents</h2>{list(data.docs, 'Nothing here yet. Create your first quotation or invoice.')}</section>
         <section className="card"><h2>Waiting for payment</h2>{list([...owing].sort((a, b) => (a.due_date ?? a.doc_date).localeCompare(b.due_date ?? b.doc_date)), 'No unpaid invoices.', true)}</section>
       </div>
-      {role === 'super admin' && <GetApps />}
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { FileText, LayoutDashboard, LogOut, Menu, Package, ReceiptText, Settings as Gear, Users, X } from 'lucide-react';
+import { FileText, LayoutDashboard, LogOut, Menu, MonitorDown, Package, ReceiptText, Settings as Gear, Users, X } from 'lucide-react';
 import { db } from './lib/supabase';
 import { start, sync, useStore, useSync, wipe } from './lib/store';
 import type { Kind } from './lib/types';
@@ -11,6 +11,7 @@ import { Dashboard } from './pages/Dashboard';
 import { Documents } from './pages/Documents';
 import { Editor } from './pages/Editor';
 import { Customers, Products } from './pages/Records';
+import { InstallPage } from './GetApps';
 import { SettingsPage } from './pages/Settings';
 
 const useRoute = () => {
@@ -25,7 +26,7 @@ const menu = [
   ['Workspace', [['', 'Dashboard', LayoutDashboard]]],
   ['Sales', [['quotations', 'Quotations', FileText], ['invoices', 'Invoices', ReceiptText]]],
   ['Records', [['customers', 'Customers', Users], ['products', 'Products', Package]]],
-  ['System', [['settings', 'Settings', Gear]]],
+  ['Administration', [['install', 'Install app', MonitorDown], ['settings', 'Settings', Gear]]],
 ] as const;
 
 type User = { id: string; email: string };
@@ -94,6 +95,7 @@ function Shell({ id, email, onOut }: User & { onOut: () => void }) {
     : section === 'quotations' || section === 'invoices'
       ? a ? <Editor key={route} kind={kind} id={a} from={b} settings={s} /> : <Documents key={kind} kind={kind} settings={s} />
     : section === 'customers' ? <Customers /> : section === 'products' ? <Products />
+    : section === 'install' && admin ? <InstallPage />
     : section === 'settings' && admin ? <SettingsPage settings={s} email={email} onSaved={sync} />
     : <div className="empty"><h1>Page not found</h1><a className="btn" href="#/">Go to dashboard</a></div>;
 
@@ -110,7 +112,7 @@ function Shell({ id, email, onOut }: User & { onOut: () => void }) {
         <div className="brand"><img src="icon.png" alt="" width="52" height="52" /><div><strong>Water Equation</strong><span>&amp; Solar System</span></div>
           <button className="icon close" onClick={() => setOpen(false)} aria-label="Close menu"><X /></button></div>
         <nav aria-label="Main">
-          {menu.filter(([group]) => admin || group !== 'System').map(([group, links]) => (
+          {menu.filter(([group]) => admin || group !== 'Administration').map(([group, links]) => (
             <div key={group}><h2>{group}</h2>
               {links.map(([path, label, Icon]) => <a key={path} href={`#/${path}`} aria-current={section === path ? 'page' : undefined}><Icon />{label}</a>)}
             </div>
