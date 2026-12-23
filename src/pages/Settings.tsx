@@ -22,7 +22,7 @@ export function SettingsPage({ settings, email, onSaved }: { settings: Settings;
     const items = [{ description: 'Sample item', qty: 2, price: 10400 }];
     return pdfFile({
       id: '', kind, number: kind === 'invoice' ? 'INV-SAMPLE' : 'WES-SAMPLE', doc_date: today(), valid_days: de.valid_days, due_date: today(), status: 'draft', customer_id: null,
-      customer_name: 'Sample Customer', customer_phone: '0712 345 678', customer_email: 'customer@example.com', customer_address: 'Nairobi, Kenya', items, vat_rate: de.vat_rate, ...totals(items, de.vat_rate),
+      customer_name: 'Sample Customer', customer_phone: '0712 345 678', customer_email: 'customer@example.com', customer_address: 'Nairobi, Kenya', items, vat_rate: de.vat_rate, vat_inclusive: false, ...totals(items, de.vat_rate),
       amount_paid: 0, ...de[kind], layout: de[kind].layout ?? {}, prepared_by: de.prepared_by, quotation_id: null, quotation_number: 'WES-SAMPLE', sent_at: null, created_at: '',
     } satisfies Doc, co);
   }));

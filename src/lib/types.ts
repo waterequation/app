@@ -9,11 +9,13 @@ export type Doc = {
   customer_id: string | null; customer_name: string; customer_phone: string; customer_email: string; customer_address: string;
   items: Item[]; vat_rate: number; subtotal: number; vat: number; total: number; amount_paid: number;
   intro: string; closing: string; terms: string; remarks: string; prepared_by: string;
-  quotation_id: string | null; quotation_number: string; sent_at: string | null; created_at: string; layout: Layout;
+  quotation_id: string | null; quotation_number: string; sent_at: string | null; created_at: string; updated_at?: string; layout: Layout;
+  /** The item prices already contain VAT. */
+  vat_inclusive: boolean;
 };
 
 export type Customer = { id: string; name: string; phone: string; email: string; address: string };
-export type Product = { id: string; name: string; price: number };
+export type Product = { id: string; name: string; price: number; vat_included: boolean; category: string; brand: string; stock: number | null; notes: string };
 
 export type Company = Record<'name' | 'location' | 'pobox' | 'phone' | 'email' | 'website' | 'bank' | 'branch' | 'account' | 'paybill' | 'paybill_account', string>
   & { logo?: string; color_main?: string; color_total?: string };

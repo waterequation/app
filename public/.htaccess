@@ -1,0 +1,9 @@
+Options -Indexes
+<IfModule mod_headers.c>
+<FilesMatch "^(index\.html|sw\.js|manifest\.webmanifest)$">
+Header set Cache-Control "no-cache"
+</FilesMatch>
+</IfModule>
+<IfModule mod_mime.c>
+AddType application/manifest+json .webmanifest
+</IfModule>

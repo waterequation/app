@@ -7,14 +7,18 @@ export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'A
 export const day = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
 export const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
 
-const cents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+export const cents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** Same sums as the database trigger, for showing totals while typing. */
-export function totals(items: Item[], vatRate: number) {
-  const subtotal = cents(items.reduce((s, i) => s + cents((i.qty || 0) * (i.price || 0)), 0));
-  const vat = cents((subtotal * (vatRate || 0)) / 100);
+export function totals(items: Item[], vatRate: number, inclusive = false) {
+  const sum = cents(items.reduce((s, i) => s + cents((i.qty || 0) * (i.price || 0)), 0)), rate = vatRate || 0;
+  const vat = cents(inclusive ? (sum * rate) / (100 + rate) : (sum * rate) / 100);
+  const subtotal = inclusive ? cents(sum - vat) : sum;
   return { subtotal, vat, total: cents(subtotal + vat) };
 }
+
+/** A price moved between "before VAT" and "VAT included". */
+export const withVat = (price: number, from: boolean, to: boolean, rate: number) => (from === to ? price : cents(to ? price * (1 + rate / 100) : price / (1 + rate / 100)));
 
 /** 0738 344 112, 738344112 and +254 738 344 112 all become 254738344112. Empty when it can't be a phone number. */
 export function whatsappNumber(raw: string) {

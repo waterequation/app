@@ -167,7 +167,7 @@ export async function makePdf(d: Doc, co: Company): Promise<Blob> {
   // Totals
   const paid = invoice ? Number(d.amount_paid) : 0;
   const sums: [string, string][] = [];
-  if (show('subtotal') && (Number(d.vat_rate) > 0 || paid > 0)) sums.push([text('subtotal'), money(d.subtotal)]);
+  if (show('subtotal') && (Number(d.vat_rate) > 0 || paid > 0)) sums.push([d.vat_inclusive && Number(d.vat_rate) > 0 && !d.layout?.labels?.subtotal ? 'Before VAT' : text('subtotal'), money(d.subtotal)]);
   if (show('vat') && Number(d.vat_rate) > 0) sums.push([`${text('vat')} (${Number(d.vat_rate)}%)`, money(d.vat)]);
   if (show('paid') && paid > 0) sums.push(['Total', money(d.total)], [text('paid'), money(paid)]);
   const words = show('words') ? wrap(inWords(d.total - paid > 0 ? d.total - paid : d.total), V[2] - M - 2 * p, 'Bold', 10.5) : [];

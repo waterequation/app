@@ -1,0 +1,51 @@
+# Builds the Android app on every change to main and puts it under Releases.
+# With the signing secrets set, the result installs and updates directly. Without them it is unsigned.
+name: Android app
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'supabase/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: android
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP_BUILD: ${{ github.run_number }}
+      KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYPASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      - run: ./gradlew assembleRelease --no-daemon
+        working-directory: android
+      - name: Sign
+        run: |
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$tools/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > key.p12
+            "$tools/apksigner" sign --ks key.p12 --ks-pass env:KEYPASS --out water-equation.apk aligned.apk
+            rm key.p12
+          else
+            mv aligned.apk unsigned-does-not-install.apk
+          fi
+      - name: Publish
+        run: |
+          file=$(ls water-equation.apk unsigned-does-not-install.apk 2>/dev/null)
+          gh release create "android-$APP_BUILD" "$file" --target "$GITHUB_SHA" --title "Android app 1.$APP_BUILD" --notes "Built from the latest code."

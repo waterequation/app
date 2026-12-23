@@ -1,29 +1,15 @@
 import { AlertCircle, CalendarDays, FileText, Plus, ReceiptText, TrendingUp, Users, Wallet } from 'lucide-react';
-import { db, run } from '../lib/supabase';
+import { clean } from '../lib/docs';
+import { useStore } from '../lib/store';
 import { day, ksh, today } from '../lib/format';
 import type { Doc } from '../lib/types';
-import { Badge, Failed, Loading, useLoad } from '../ui';
+import { Badge } from '../ui';
 
-type Row = Pick<Doc, 'id' | 'kind' | 'number' | 'doc_date' | 'due_date' | 'status' | 'customer_name' | 'total' | 'amount_paid'>;
-
-/** Reads every row, past the 1,000 the API returns at a time. */
-async function everyDoc() {
-  const all: Row[] = [];
-  for (let from = 0; ; from += 1000) {
-    const rows = await run(db.from('documents').select('id,kind,number,doc_date,due_date,status,customer_name,total,amount_paid')
-      .order('created_at', { ascending: false }).order('id').range(from, from + 999)) as Row[];
-    all.push(...rows);
-    if (rows.length < 1000) return all;
-  }
-}
+type Row = Doc;
 
 export function Dashboard() {
-  const { data, error, reload } = useLoad(async () => {
-    const [docs, people] = await Promise.all([everyDoc(), db.from('customers').select('id', { count: 'exact', head: true })]);
-    return { docs, customers: people.count ?? 0 };
-  }, []);
-  if (error) return <Failed error={error} retry={reload} />;
-  if (!data) return <Loading />;
+  const { documents, customers } = useStore();
+  const data = { docs: [...documents].map(clean).sort((a, b) => b.created_at.localeCompare(a.created_at)), customers: customers.length };
 
   const now = today(), month = now.slice(0, 7);
   const sum = (rows: Row[], f: (r: Row) => number) => rows.reduce((s, r) => s + f(r), 0);

@@ -1,6 +1,6 @@
 # Water Equation invoicing
 
-Quotations and invoices for Water Equation & Solar System Ltd: create, edit, search, bulk change and bulk delete, download as PDF, and send to a customer on WhatsApp. React app (Vite) with Supabase for sign-in and data. Runs at `https://app.waterequationsolar.com`.
+Quotations and invoices for Water Equation & Solar System Ltd: create, edit, search, bulk change and bulk delete, download as PDF, and send to a customer on WhatsApp. Works with and without internet, in the browser and as an Android app. React (Vite) with Supabase for sign-in and data. Runs at `https://app.waterequationsolar.com`.
 
 ## Run it
 
@@ -19,6 +19,21 @@ Any static host works. On HostAfrica HCode, use the same set-up as the shop: bra
 2. Supabase, Authentication, URL Configuration: set the Site URL to `https://app.waterequationsolar.com` and add `https://app.waterequationsolar.com/**` to the redirect list.
 3. Keep "Confirm email" switched on. Access depends on it.
 4. Supabase, Authentication, SMTP: add an email sender before inviting more staff. The built-in one is only for testing.
+
+A ready-built copy can also be uploaded by hand: put everything inside `out/` in the folder of the address.
+
+## Offline
+
+- The web app keeps itself on the device after the first visit (`sw.js`, written by `vite.config.ts`). The Android app has everything inside it.
+- `src/lib/store.ts` keeps documents, customers, products and settings on the device. A change is saved there first, then sent to Supabase when it can be reached. The last change to a record wins.
+- Without internet a document gets a number only that device gives out, like `INV-20261223-K7MX1`. It stays that way, because the customer may already have it.
+- Settings and staff access need internet. Signing out removes the data from the device.
+
+## Android app
+
+- `android/` is a Capacitor project around the same web code. `FilesPlugin.java` passes the PDF to WhatsApp, a PDF viewer or Downloads.
+- `.github/workflows/android.yml` builds it on every push to `main` and puts it under Releases.
+- To have GitHub sign it, add two repository secrets: `ANDROID_KEYSTORE_BASE64` (the `.p12` key file as base64) and `ANDROID_KEYSTORE_PASSWORD`. Always use the same key, or phones refuse the update. Never put the key in this repository.
 
 ## Who can open it
 

@@ -1,0 +1,13 @@
+{
+  "appId": "com.waterequationsolar.app",
+  "appName": "Water Equation",
+  "webDir": "out",
+  "android": {
+    "backgroundColor": "#f3f6fa"
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "LIGHT"
+    }
+  }
+}
