@@ -147,6 +147,12 @@ function Body({ kind, settings, doc, form, startDirty }: { kind: Kind; settings:
     const next = reprice(others, modeWith(others, [p], chose.current), products);
     set({ ...next, items: next.items.map((x) => (x.key === l.key ? { ...x, description: p.name, price: fill(p, next.vat_inclusive, rate), product: p.id } : x)) });
   };
+  /** Adds a line that is not a product, such as labour, and puts the cursor on its price. An empty line is used up first. */
+  const addNamed = (name: string) => {
+    const next = line(name);
+    set({ items: [...f.items.filter((l) => l.description.trim() || Number(l.price) > 0), next] });
+    setTimeout(() => formRef.current?.querySelector<HTMLInputElement>('.lrow:last-child input[type=number][min="0"]')?.focus());
+  };
   const setInclusive = (inclusive: boolean) => { chose.current = true; set(reprice(f, inclusive, products)); };
 
   /** Saves on this device, then online when it can. Returns the saved document. */
@@ -234,7 +240,9 @@ function Body({ kind, settings, doc, form, startDirty }: { kind: Kind; settings:
         </div>
         <div className="under">
           <div className="actions"><button type="button" className="btn primary" onClick={() => setSearching(true)}><Search />Search products</button>
-            <button type="button" className="btn" onClick={() => set({ items: [...f.items, line()] })}><Plus />Add item</button></div>
+            <button type="button" className="btn" onClick={() => set({ items: [...f.items, line()] })}><Plus />Add item</button>
+            <button type="button" className="btn" onClick={() => addNamed('Labour')}><Plus />Labour</button>
+            <button type="button" className="btn" onClick={() => addNamed('Assorted items')}><Plus />Assorted items</button></div>
           {(priced || sum.total > 0) && <dl className="sums">
             <div><dt>{f.vat_inclusive ? 'Before VAT' : 'Subtotal'}</dt><dd>{money(sum.subtotal)}</dd></div>
             <div><dt><label>VAT % <input type="number" min="0" max="100" step="0.01" value={f.vat_rate} onChange={(e) => set({ vat_rate: e.target.value })} /></label></dt><dd>{money(sum.vat)}</dd></div>

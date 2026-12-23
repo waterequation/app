@@ -8,7 +8,7 @@ type Info = {
   hidden: string[]; texts: Texts;
 };
 const CLAIMS = 'Any claims must be submitted **within 24 hours** after delivery of the above goods.';
-const NOT_US = 'We are **NOT responsible** for shortage, breakage and leakage of goods despatched by the transport and customer.';
+const NOT_US = 'We are **NOT responsible** for shortage, breakage and leakage of goods dispatched by the transport and customer.';
 const text = (intro: string, closing: string, ...remarks: string[]): Texts => ({ intro, closing, terms: '', remarks: remarks.join('\n') });
 
 export const KINDS: Record<Kind, Info> = {
