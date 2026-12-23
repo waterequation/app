@@ -35,9 +35,16 @@ A ready-built copy can also be uploaded by hand: put everything inside `out/` in
 - `.github/workflows/android.yml` builds it on every push to `main` and puts it under Releases.
 - To have GitHub sign it, add two repository secrets: `ANDROID_KEYSTORE_BASE64` (the `.p12` key file as base64) and `ANDROID_KEYSTORE_PASSWORD`. Always use the same key, or phones refuse the update. Never put the key in this repository.
 
+## Windows app
+
+- `desktop/` is an Electron program around the same web code (`out/` is copied to `desktop/app/`).
+- `.github/workflows/windows.yml` builds `Water-Equation-Setup.exe` on every push to `main`, installs and starts it on Windows as a test, and publishes it as the latest release. Installed programs update from there.
+- It is not signed with a paid certificate, so Windows shows a blue warning the first time.
+- To try it: `npm run build && rm -rf desktop/app && cp -r out desktop/app && cd desktop && npm install && npm start`.
+
 ## Downloads on the dashboard
 
-Super admins see "Get the apps" on the dashboard. Its buttons open the files in `downloads/`: `water-equation.apk` (signed), `water-equation-web.zip` (the contents of `out/`) and `version.json` (the build number, which tells phones an update is ready). After a new Android build, replace all three. Changing `downloads/` does not start a build.
+Super admins see "Get the apps" on the dashboard. Windows comes from the latest release. Android comes from `downloads/water-equation.apk` (signed), and `downloads/version.json` holds its build number, which tells phones an update is ready. After a new Android build, replace both. Changing `downloads/` does not start a build.
 
 ## Who can open it
 

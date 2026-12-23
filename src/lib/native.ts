@@ -5,6 +5,8 @@ const Files = registerPlugin<Files>('Files');
 
 /** True inside the Android app. */
 export const isApp = Capacitor.isNativePlatform();
+/** True inside the Windows program. */
+export const isDesktop = navigator.userAgent.includes('Electron/');
 export const WEB = 'https://app.waterequationsolar.com/';
 
 export async function nativePdf(file: File, action: 'whatsapp' | 'open' | 'save' | 'share', extra: { number?: string; text?: string } = {}) {

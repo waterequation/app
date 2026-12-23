@@ -42,7 +42,7 @@ export function SettingsPage({ settings, email, onSaved }: { settings: Settings;
         <section className="card"><h2>Company</h2><div className="grid">{inputs(company)}</div></section>
         <section className="card"><h2>Payment details</h2><div className="grid">{inputs(pay)}</div></section>
         <section className="card"><h2>Logo and colours</h2><div className="grid">
-          <Field label="Logo" hint="PNG or JPG. A large, sharp picture prints best."><img className="logo" src={co.logo || '/logo.png'} alt="Current logo" /><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => pickLogo(e.target.files?.[0])} /></Field>
+          <Field label="Logo" hint="PNG or JPG. A large, sharp picture prints best."><img className="logo" src={co.logo || 'logo.png'} alt="Current logo" /><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => pickLogo(e.target.files?.[0])} /></Field>
           <div><Field label="Main colour"><input type="color" value={co.color_main || MAIN} onChange={(e) => setCo({ ...co, color_main: e.target.value })} /></Field>
             <Field label="Total box colour"><input type="color" value={co.color_total || TOTAL} onChange={(e) => setCo({ ...co, color_total: e.target.value })} /></Field>
             <button type="button" className="link" onClick={() => setCo({ ...co, logo: '', color_main: '', color_total: '' })}>Back to the usual logo and colours</button></div>

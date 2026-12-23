@@ -4,7 +4,7 @@ name: Android app
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'supabase/**', 'downloads/**']
+    paths-ignore: ['**.md', 'supabase/**', 'downloads/**', 'desktop/**']
   workflow_dispatch:
 permissions:
   contents: write
@@ -50,4 +50,4 @@ jobs:
       - name: Publish
         run: |
           [ -f water-equation.apk ] && file=water-equation.apk || file=unsigned-does-not-install.apk
-          gh release create "android-$APP_BUILD" "$file" --target "$GITHUB_SHA" --title "Android app 1.$APP_BUILD" --notes "Built from the latest code."
+          gh release create "android-$APP_BUILD" "$file" --target "$GITHUB_SHA" --latest=false --title "Android app 1.$APP_BUILD" --notes "Built from the latest code."

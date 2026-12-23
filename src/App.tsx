@@ -107,7 +107,7 @@ function Shell({ id, email, onOut }: User & { onOut: () => void }) {
       </header>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <aside className={open ? 'side open' : 'side'}>
-        <div className="brand"><img src="/icon.png" alt="" width="52" height="52" /><div><strong>Water Equation</strong><span>&amp; Solar System</span></div>
+        <div className="brand"><img src="icon.png" alt="" width="52" height="52" /><div><strong>Water Equation</strong><span>&amp; Solar System</span></div>
           <button className="icon close" onClick={() => setOpen(false)} aria-label="Close menu"><X /></button></div>
         <nav aria-label="Main">
           {menu.filter(([group]) => admin || group !== 'System').map(([group, links]) => (

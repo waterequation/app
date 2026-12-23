@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, FileText, Share2 } from 'lucide-react';
 import { pdfFile, saveFile } from './lib/docs';
-import { isApp, nativePdf } from './lib/native';
+import { isApp, isDesktop, nativePdf } from './lib/native';
 import { put } from './lib/store';
 import { ksh, message, whatsappNumber } from './lib/format';
 import type { Company, Doc } from './lib/types';
@@ -54,6 +54,7 @@ export function WhatsApp({ doc, company, onClose, onSent }: { doc: Doc; company:
           <Field label="Message"><textarea rows={7} value={text} onChange={(e) => setText(e.target.value)} /></Field>
           <p className="note">{isApp ? 'WhatsApp opens with the PDF attached. If it asks who to send it to, choose the customer, then press send.'
             : phoneFirst ? `Choose WhatsApp, then ${doc.customer_name}. The PDF is attached for you.`
+            : isDesktop ? 'The customer’s chat opens, and the folder with the PDF. Drag the PDF into the chat, then press send.'
             : 'The PDF downloads and the customer’s chat opens. Drag the PDF into the chat, then press send.'}</p></>}
       <footer>
         {ready && canShare && !phoneFirst && <button className="btn" disabled={busy} onClick={share}><Share2 />Share PDF</button>}

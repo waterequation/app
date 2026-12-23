@@ -1,10 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { db } from '../lib/supabase';
-import { isApp, WEB } from '../lib/native';
+import { isApp, isDesktop, WEB } from '../lib/native';
+import { InstallHere } from '../GetApps';
 import { Field, useBusy, useToast } from '../ui';
 
 const Frame = ({ title, children }: { title: string; children: ReactNode }) => (
-  <div className="auth"><div className="card"><img src="/logo.png" alt="Water Equation & Solar System" width="230" /><h1>{title}</h1>{children}</div></div>
+  <div className="auth"><div className="card"><img src="logo.png" alt="Water Equation & Solar System" width="230" /><h1>{title}</h1>{children}<InstallHere /></div></div>
 );
 
 export function Auth() {
@@ -13,7 +14,7 @@ export function Auth() {
   const [password, setPassword] = useState('');
   const [note, setNote] = useState('');
   const { busy, go } = useBusy();
-  const back = isApp ? WEB : location.origin + '/';
+  const back = isApp || isDesktop ? WEB : location.origin + location.pathname;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -29,7 +30,7 @@ export function Auth() {
       } else {
         const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: back });
         if (error) throw error;
-        setNote(`If ${email} has an account, a reset link is on its way.${isApp ? ' Set the new password in your browser, then sign in here.' : ' Open it on this device, in this browser.'}`);
+        setNote(`If ${email} has an account, a reset link is on its way.${isApp || isDesktop ? ' Set the new password in your browser, then sign in here.' : ' Open it on this device, in this browser.'}`);
         setMode('in');
       }
     });

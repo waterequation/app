@@ -23,7 +23,7 @@ async function base64(path: string) {
   return btoa(s);
 }
 let assets: Promise<string[]> | undefined;
-const load = () => (assets ??= Promise.all(['/fonts/Poppins-Regular.ttf', '/fonts/Poppins-Medium.ttf', '/fonts/Poppins-Bold.ttf', '/logo.png'].map(base64))
+const load = () => (assets ??= Promise.all(['fonts/Poppins-Regular.ttf', 'fonts/Poppins-Medium.ttf', 'fonts/Poppins-Bold.ttf', 'logo.png'].map(base64))
   .catch((e) => { assets = undefined; throw e; }));
 
 export const pdfName = (d: Pick<Doc, 'number' | 'customer_name'>) => `${d.number} ${d.customer_name}.pdf`.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ');
