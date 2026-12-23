@@ -4,7 +4,7 @@ name: Android app
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'supabase/**']
+    paths-ignore: ['**.md', 'supabase/**', 'downloads/**']
   workflow_dispatch:
 permissions:
   contents: write
@@ -31,6 +31,8 @@ jobs:
           cache: gradle
       - run: npm ci
       - run: npm run build
+        env:
+          VITE_BUILD: ${{ github.run_number }}
       - run: npx cap sync android
       - run: ./gradlew assembleRelease --no-daemon
         working-directory: android

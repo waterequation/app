@@ -97,6 +97,17 @@ export async function nextNumber(kind: Kind, day: string) {
   return `${start}${n}`;
 }
 
+/** A number for a document that is being started. If it is never saved, the next new document gets it. */
+export async function reserveNumber(kind: Kind, day: string) {
+  const key = `we-next-${kind}`;
+  const [d, kept] = (localStorage.getItem(key) ?? '').split(' ');
+  const official = /-\d+$/.test(kept ?? '');
+  if (kept && d === day && (official || !navigator.onLine) && !state.documents.some((x) => x.number === kept)) return kept;
+  const number = await nextNumber(kind, day);
+  localStorage.setItem(key, `${day} ${number}`);
+  return number;
+}
+
 // ---- sync
 type Problem = { message: string; code?: string };
 /** No answer, a server hiccup or an expired sign-in: the change is fine, so try again later. */

@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { isApp } from './lib/native';
+import './GetApps';
 import { Toasts } from './ui';
 import './styles.css';
 

@@ -3,12 +3,13 @@ import { clean } from '../lib/docs';
 import { useStore } from '../lib/store';
 import { day, ksh, today } from '../lib/format';
 import type { Doc } from '../lib/types';
+import { GetApps } from '../GetApps';
 import { Badge } from '../ui';
 
 type Row = Doc;
 
 export function Dashboard() {
-  const { documents, customers } = useStore();
+  const { documents, customers, role } = useStore();
   const data = { docs: [...documents].map(clean).sort((a, b) => b.created_at.localeCompare(a.created_at)), customers: customers.length };
 
   const now = today(), month = now.slice(0, 7);
@@ -44,6 +45,7 @@ export function Dashboard() {
         <section className="card"><h2>Recent documents</h2>{list(data.docs, 'Nothing here yet. Create your first quotation or invoice.')}</section>
         <section className="card"><h2>Waiting for payment</h2>{list([...owing].sort((a, b) => (a.due_date ?? a.doc_date).localeCompare(b.due_date ?? b.doc_date)), 'No unpaid invoices.', true)}</section>
       </div>
+      {role === 'super admin' && <GetApps />}
     </>
   );
 }

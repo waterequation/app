@@ -35,6 +35,10 @@ A ready-built copy can also be uploaded by hand: put everything inside `out/` in
 - `.github/workflows/android.yml` builds it on every push to `main` and puts it under Releases.
 - To have GitHub sign it, add two repository secrets: `ANDROID_KEYSTORE_BASE64` (the `.p12` key file as base64) and `ANDROID_KEYSTORE_PASSWORD`. Always use the same key, or phones refuse the update. Never put the key in this repository.
 
+## Downloads on the dashboard
+
+Super admins see "Get the apps" on the dashboard. Its buttons open the files in `downloads/`: `water-equation.apk` (signed), `water-equation-web.zip` (the contents of `out/`) and `version.json` (the build number, which tells phones an update is ready). After a new Android build, replace all three. Changing `downloads/` does not start a build.
+
 ## Who can open it
 
 Only confirmed emails in `public.staff`. The rules are in the database (`supabase/migrations/`), so the public key in the code gives no access by itself. Staff work with documents, customers and products. Super admins also manage settings and access. Add people under Settings, Staff access. On a new Supabase project, add the first one in the SQL editor: `insert into public.staff (email, role) values ('you@example.com', 'super admin');`

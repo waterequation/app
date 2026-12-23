@@ -1,8 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Pencil, Percent, Plus, Search, Trash2 } from 'lucide-react';
+import { FileText, Pencil, Percent, Plus, ReceiptText, Search, Trash2 } from 'lucide-react';
 import { cents, ksh } from '../lib/format';
 import { put, remove, useStore, type Table } from '../lib/store';
 import type { Customer, Product } from '../lib/types';
+import { startWith } from '../ProductSearch';
 import { Confirm, Field, Modal, useBusy, useSelection, useToast } from '../ui';
 
 type Row = { id: string; name: string };
@@ -87,7 +88,7 @@ export function Products() {
       <Records<Product> table="products" one="product" many="Products" about={`${products.length} saved items that fill in their own price`} rows={rows} find={(r) => `${r.name} ${r.brand} ${r.category} ${r.notes}`}
         tools={<><select aria-label="Category" value={group} onChange={(e) => setGroup(e.target.value)}><option value="">All categories</option>{names('category').map((n) => <option key={n}>{n}</option>)}</select>
           <select aria-label="Brand" value={brand} onChange={(e) => setBrand(e.target.value)}><option value="">All brands</option>{names('brand').map((n) => <option key={n}>{n}</option>)}</select></>}
-        bulk={(chosen, clear) => <button className="btn" onClick={() => setPricing({ rows: chosen, clear })}><Percent />Change prices</button>}
+        bulk={(chosen, clear) => <><button className="btn" onClick={() => startWith(chosen, 'quotation')}><FileText />New quotation</button><button className="btn" onClick={() => startWith(chosen, 'invoice')}><ReceiptText />New invoice</button><button className="btn" onClick={() => setPricing({ rows: chosen, clear })}><Percent />Change prices</button></>}
         cols={[{ label: 'Category', cell: (r) => <>{[r.category, r.brand].filter(Boolean).join(', ')}{r.notes && <small>{r.notes}</small>}</> }, { label: 'In stock', num: true, cell: (r) => (r.stock == null ? '' : <span data-label="In stock: ">{Number(r.stock)}</span>) },
           { label: 'Price', num: true, cell: (r) => <>{ksh(r.price)}<small>{r.vat_included ? 'with VAT' : '+ VAT'}</small></> }]}
         warn="This cannot be undone. Quotations and invoices already made are not changed." form={(row, close) => <EditProduct row={row} brands={names('brand')} groups={names('category')} onClose={close} />} />

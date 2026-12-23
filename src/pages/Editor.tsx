@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Copy, Download, Eye, Plus, ReceiptText, Save, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Copy, Download, Eye, Plus, ReceiptText, RefreshCw, Save, Search, Trash2, X } from 'lucide-react';
 import { clean, download, pdfFile, previewTab } from '../lib/docs';
 import { ksh, money, today, totals, withVat } from '../lib/format';
-import { getState, nextNumber, put, remove, settle, useStore } from '../lib/store';
-import type { Doc, Kind, Settings } from '../lib/types';
+import { ProductSearch, takeChosen, type Chosen } from '../ProductSearch';
+import { getState, nextNumber, put, reserveNumber, remove, settle, useStore } from '../lib/store';
+import type { Doc, Kind, Product, Settings } from '../lib/types';
 import { go as open } from '../App';
 import { Picker } from '../Picker';
 import { Confirm, Field, useBusy, useToast } from '../ui';
@@ -34,6 +35,30 @@ const fromDoc = (d: Doc): Form => ({
   quotation_id: d.quotation_id, quotation_number: d.quotation_number, sent_at: d.sent_at, layout: d.layout, vat_inclusive: d.vat_inclusive,
 });
 
+const priceOf = (p: Product, inclusive: boolean, rate: number) => withVat(+p.price, p.vat_included, inclusive, rate);
+/** Rewrites prices that came from saved products. Typed prices stay as typed. */
+const reprice = (f: Form, inclusive: boolean, products: Product[]): Form => {
+  const rate = Number(f.vat_rate) || 0;
+  return { ...f, vat_inclusive: inclusive, items: f.items.map((l) => {
+    const p = products.find((x) => x.id === l.product);
+    return p && Number(l.price) === priceOf(p, f.vat_inclusive, rate) ? { ...l, price: String(priceOf(p, inclusive, rate)) } : l;
+  }) };
+};
+/**
+ * Whether item prices contain VAT once these products are in. Products priced with VAT win, because taking VAT out
+ * of a price can leave the total a cent short. A choice the person made, or a price they typed, is never overruled.
+ */
+function modeWith(f: Form, coming: Product[], fixed: boolean) {
+  const typed = f.items.some((l) => !l.product && Number(l.price) > 0), priced = f.items.some((l) => Number(l.price) > 0);
+  if (fixed || typed) return f.vat_inclusive;
+  return coming.some((p) => p.vat_included) || (priced && f.vat_inclusive);
+}
+function addProducts(f: Form, chosen: Chosen[], products: Product[], fixed: boolean): Form {
+  const base = reprice({ ...f, items: f.items.filter((l) => l.description.trim() || Number(l.price) > 0) }, modeWith(f, chosen.map((c) => c.product), fixed), products);
+  const added = chosen.map(({ product: p, qty }): Line => ({ ...line(p.name, String(qty), String(priceOf(p, base.vat_inclusive, Number(f.vat_rate) || 0))), product: p.id }));
+  return { ...base, items: [...base.items, ...added] };
+}
+
 export function Editor({ kind, id, from, settings }: { kind: Kind; id: string; from?: string; settings: Settings }) {
   const isNew = id === 'new';
   // Read once, so a sync in the background never changes what someone is typing.
@@ -42,7 +67,7 @@ export function Editor({ kind, id, from, settings }: { kind: Kind; id: string; f
     const found = getState().documents.find((d) => d.id === source);
     if (source && !found) return null;
     const start = blank(kind, settings);
-    if (!found) return { doc: null, form: start };
+    if (!found) { const chosen = takeChosen(); return { doc: null, form: chosen.length ? addProducts(start, chosen, getState().products, false) : start }; }
     const d = clean(found);
     if (!isNew) return { doc: d, form: fromDoc(d) };
     let form: Form = { ...fromDoc(d), number: '', kind, doc_date: today(), status: start.status, amount_paid: '0', sent_at: null, due_date: null, quotation_id: null, quotation_number: '' };
@@ -53,7 +78,7 @@ export function Editor({ kind, id, from, settings }: { kind: Kind; id: string; f
     return { doc: null, form };
   });
   if (!data) return <div className="empty"><h1>Not found</h1><p>This document may have been deleted.</p><a className="btn" href={`#/${kind}s`}>Back to {kind}s</a></div>;
-  return <Body {...{ kind, settings }} {...data} startDirty={isNew && !!from} />;
+  return <Body {...{ kind, settings }} {...data} startDirty={isNew && (!!from || !!data.form.items[0].description)} />;
 }
 
 function Body({ kind, settings, doc, form, startDirty }: { kind: Kind; settings: Settings; doc: Doc | null; form: Form; startDirty: boolean }) {
@@ -64,10 +89,22 @@ function Body({ kind, settings, doc, form, startDirty }: { kind: Kind; settings:
   const [saved, setSaved] = useState(doc);
   const [sending, setSending] = useState<Doc | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const auto = useRef('');
+  const chose = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const dirty = useRef(startDirty);
   const set = (p: Partial<Form>) => { dirty.current = true; setF((x) => ({ ...x, ...p })); };
   const setLine = (key: number, p: Partial<Line>) => set({ items: f.items.map((l) => (l.key === key ? { ...l, ...p } : l)) });
+
+  // A new document gets its number straight away, and a fresh one when its date changes.
+  useEffect(() => {
+    if (saved || (f.number && f.number !== auto.current)) return;
+    let live = true;
+    reserveNumber(kind, f.doc_date || today()).then((n) => { if (live) setF((x) => (x.number && x.number !== auto.current ? x : (auto.current = n, { ...x, number: n }))); }).catch(() => {});
+    return () => { live = false; };
+  }, [f.doc_date, saved]); // eslint-disable-line react-hooks/exhaustive-deps
+  const renumber = () => go(async () => { const n = await nextNumber(kind, f.doc_date || today()); auto.current = n; set({ number: n }); });
 
   // Ask before leaving with changes that are not saved.
   useEffect(() => {
@@ -100,24 +137,21 @@ function Body({ kind, settings, doc, form, startDirty }: { kind: Kind; settings:
   };
   const pickProduct = (l: Line, pid: string) => {
     const p = products.find((x) => x.id === pid)!;
-    // The first priced item decides whether this document's prices contain VAT.
-    const first = !f.items.some((x) => x.key !== l.key && Number(x.price) > 0);
-    const inclusive = first ? p.vat_included : f.vat_inclusive;
-    set({ vat_inclusive: inclusive, items: f.items.map((x) => (x.key === l.key ? { ...x, description: p.name, price: String(withVat(+p.price, p.vat_included, inclusive, rate)), product: p.id } : x)) });
+    const others = { ...f, items: f.items.map((x) => (x.key === l.key ? { ...x, price: '', product: undefined } : x)) };
+    const next = reprice(others, modeWith(others, [p], chose.current), products);
+    set({ ...next, items: next.items.map((x) => (x.key === l.key ? { ...x, description: p.name, price: String(priceOf(p, next.vat_inclusive, rate)), product: p.id } : x)) });
   };
-  /** Prices that came from a saved product follow the choice. Typed prices stay as typed. */
-  const setInclusive = (inclusive: boolean) => set({ vat_inclusive: inclusive, items: f.items.map((l) => {
-    const p = products.find((x) => x.id === l.product);
-    return p && Number(l.price) === withVat(+p.price, p.vat_included, f.vat_inclusive, rate) ? { ...l, price: String(withVat(+p.price, p.vat_included, inclusive, rate)) } : l;
-  }) });
+  const setInclusive = (inclusive: boolean) => { chose.current = true; set(reprice(f, inclusive, products)); };
 
   /** Saves on this device, then online when it can. Returns the saved document. */
   const save = async (): Promise<Doc | null> => {
     if (!formRef.current!.reportValidity()) return null;
     if (saved && !dirty.current) return saved;
     if (kind === 'invoice' && paid > sum.total) throw new Error('The amount paid is more than the total.');
-    const number = f.number.trim() || await nextNumber(kind, f.doc_date);
-    if (getState().documents.some((d) => d.number === number && d.id !== saved?.id)) throw new Error(`The number ${number} is already used. Choose another.`);
+    const used = (n: string) => getState().documents.some((d) => d.number === n && d.id !== saved?.id);
+    let number = f.number.trim();
+    if (!number || (number === auto.current && used(number))) number = await nextNumber(kind, f.doc_date);
+    if (used(number)) throw new Error(`The number ${number} is already used. Choose another.`);
     let customer_id = f.customer_id;
     if (!customer_id) {
       customer_id = crypto.randomUUID();
@@ -166,7 +200,8 @@ function Body({ kind, settings, doc, form, startDirty }: { kind: Kind; settings:
 
       <section className="card"><h2>Details</h2>
         <div className="grid">
-          <Field label={`${label} number`}><input required={!!saved} placeholder="Given when you save" value={f.number} onChange={(e) => set({ number: e.target.value })} /></Field>
+          <Field label={`${label} number`} hint={saved ? undefined : 'Made for you. You can change it.'}><span className="withbtn"><input required={!!saved} placeholder="Making a number…" value={f.number} onChange={(e) => set({ number: e.target.value })} />
+            {!saved && <button type="button" className="icon" disabled={busy} onClick={renumber} aria-label="Make another number" title="Make another number"><RefreshCw /></button>}</span></Field>
           <Field label="Date"><input type="date" required value={f.doc_date} onChange={(e) => set({ doc_date: e.target.value })} /></Field>
           {kind === 'quotation' ? <>
             <Field label="Valid for (days)"><input type="number" min="1" max="365" value={f.valid_days} onChange={(e) => set({ valid_days: e.target.value })} /></Field>
@@ -186,13 +221,14 @@ function Body({ kind, settings, doc, form, startDirty }: { kind: Kind; settings:
             <div className="lrow" key={l.key}>
               <label><span>Description</span><Picker required value={l.description} options={goods} onText={(description) => setLine(l.key, { description, product: undefined })} onPick={(pid) => pickProduct(l, pid)} /></label>
               <label><span>Qty</span><input required type="number" min="0.01" step="0.01" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} /></label>
-              <label><span>Unit price (KSh)</span><input required type="number" min="0" step="0.01" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} /></label>
+              <label><span>Unit price (KSh)</span><input required type="number" min="0" step="0.01" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value, product: undefined })} /></label>
               <output>{money(items[i].qty * items[i].price)}</output>
               <button type="button" className="icon red" disabled={f.items.length === 1} onClick={() => set({ items: f.items.filter((x) => x.key !== l.key) })} aria-label={`Remove item ${i + 1}`}><X /></button>
             </div>))}
         </div>
         <div className="under">
-          <button type="button" className="btn" onClick={() => set({ items: [...f.items, line()] })}><Plus />Add item</button>
+          <div className="actions"><button type="button" className="btn primary" onClick={() => setSearching(true)}><Search />Search products</button>
+            <button type="button" className="btn" onClick={() => set({ items: [...f.items, line()] })}><Plus />Add item</button></div>
           <dl className="sums">
             <div><dt>{f.vat_inclusive ? 'Before VAT' : 'Subtotal'}</dt><dd>{money(sum.subtotal)}</dd></div>
             <div><dt><label>VAT % <input type="number" min="0" max="100" step="0.01" value={f.vat_rate} onChange={(e) => set({ vat_rate: e.target.value })} /></label></dt><dd>{money(sum.vat)}</dd></div>
@@ -219,6 +255,7 @@ function Body({ kind, settings, doc, form, startDirty }: { kind: Kind; settings:
         <button type="button" className="btn wa" disabled={busy} onClick={() => then((d) => setSending(d))}><WaIcon />Send via WhatsApp</button>
         <button className="btn primary" disabled={busy}><Save />{busy ? 'Working…' : 'Save'}</button>
       </div>
+      {searching && <ProductSearch onClose={() => setSearching(false)} onAdd={(chosen) => { set(addProducts(f, chosen, products, chose.current)); toast(`${chosen.length} ${chosen.length === 1 ? 'product' : 'products'} added`); }} />}
       {sending && <WhatsApp doc={sending} company={settings.company} onClose={() => setSending(null)}
         onSent={(d) => { setSaved(d); setF((x) => ({ ...x, status: d.status, sent_at: d.sent_at })); }} />}
       {deleting && saved && <Confirm title={`Delete ${saved.number}?`} text="This cannot be undone." action="Delete" onClose={() => setDeleting(false)}
