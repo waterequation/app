@@ -47,5 +47,5 @@ jobs:
           fi
       - name: Publish
         run: |
-          file=$(ls water-equation.apk unsigned-does-not-install.apk 2>/dev/null)
+          [ -f water-equation.apk ] && file=water-equation.apk || file=unsigned-does-not-install.apk
           gh release create "android-$APP_BUILD" "$file" --target "$GITHUB_SHA" --title "Android app 1.$APP_BUILD" --notes "Built from the latest code."
