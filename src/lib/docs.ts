@@ -2,27 +2,30 @@ import { db, run } from './supabase';
 import { makePdf, pdfName } from './pdf';
 import type { Company, Doc } from './types';
 
-/** Saves the current PDF in private storage and returns a link the customer can open for 30 days. */
-export async function shareLink(d: Doc, co: Company) {
-  const file = await makePdf(d, co);
-  const path = `${d.id}.pdf`;
-  await run(db.storage.from('documents').upload(path, file, { upsert: true, contentType: 'application/pdf', cacheControl: '60' }));
-  const { signedUrl } = await run(db.storage.from('documents').createSignedUrl(path, 60 * 60 * 24 * 30));
-  return { url: signedUrl, file: new File([file], pdfName(d), { type: 'application/pdf' }) };
-}
+export const pdfFile = async (d: Doc, co: Company) => new File([await makePdf(d, co)], pdfName(d), { type: 'application/pdf' });
 
-export async function download(d: Doc, co: Company) {
-  const url = URL.createObjectURL(await makePdf(d, co));
+export function saveFile(file: File) {
+  const url = URL.createObjectURL(file);
   const a = document.createElement('a');
-  a.href = url; a.download = pdfName(d); a.click();
+  a.href = url; a.download = file.name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+export const download = async (d: Doc, co: Company) => saveFile(await pdfFile(d, co));
+
+/** Opens a PDF in a new tab. Call straight from a click, so the browser allows the tab. */
+export function previewTab(make: () => Promise<File | null>) {
+  const tab = window.open('', '_blank');
+  return make().then((file) => {
+    if (!file) tab?.close();
+    else if (tab) tab.location.href = URL.createObjectURL(file);
+    else saveFile(file);
+  }).catch((e) => { tab?.close(); throw e; });
 }
 
 export async function removeDocs(ids: string[]) {
   await run(db.from('documents').delete().in('id', ids).select('id'));
-  // The saved PDFs go too, so links already sent stop working.
+  // Earlier versions sent links to stored PDFs. This stops any of those from working.
   await db.storage.from('documents').remove(ids.map((id) => `${id}.pdf`));
 }
 
-/** Numbers arrive as numbers, but be safe with numerics that come as text. */
-export const clean = (d: Doc): Doc => ({ ...d, vat_rate: +d.vat_rate, subtotal: +d.subtotal, vat: +d.vat, total: +d.total, amount_paid: +d.amount_paid });
+export const clean = (d: Doc): Doc => ({ ...d, layout: d.layout ?? {}, vat_rate: +d.vat_rate, subtotal: +d.subtotal, vat: +d.vat, total: +d.total, amount_paid: +d.amount_paid });

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Copy, Download, Eye, Plus, ReceiptText, Save, Trash2, X } from 'lucide-react';
 import { db, run } from '../lib/supabase';
-import { clean, download, removeDocs } from '../lib/docs';
-import { makePdf } from '../lib/pdf';
+import { clean, download, pdfFile, previewTab, removeDocs } from '../lib/docs';
 import { ksh, money, today, totals } from '../lib/format';
 import type { Customer, Doc, Kind, Product, Settings } from '../lib/types';
 import { go as open } from '../App';
 import { Confirm, Failed, Field, Loading, useBusy, useLoad, useToast } from '../ui';
+import { LayoutPicker } from '../LayoutPicker';
 import { WaIcon, WhatsApp } from '../WhatsApp';
 import { STATUSES } from './Documents';
 
@@ -21,7 +21,7 @@ function blank(kind: Kind, s: Settings): Form {
   return {
     kind, number: '', doc_date: today(), valid_days: kind === 'quotation' ? String(d.valid_days ?? 7) : '', due_date: null,
     status: kind === 'invoice' ? 'unpaid' : 'draft', customer_id: null, customer_name: '', customer_phone: '', customer_email: '', customer_address: '',
-    items: [line()], vat_rate: String(d.vat_rate ?? 16), amount_paid: '0', ...{ intro: '', closing: '', terms: '', remarks: '' }, ...d[kind],
+    items: [line()], vat_rate: String(d.vat_rate ?? 16), amount_paid: '0', ...{ intro: '', closing: '', terms: '', remarks: '', layout: {} }, ...d[kind],
     prepared_by: d.prepared_by ?? '', quotation_id: null, quotation_number: '', sent_at: null,
   };
 }
@@ -30,7 +30,7 @@ const fromDoc = (d: Doc): Form => ({
   customer_id: d.customer_id, customer_name: d.customer_name, customer_phone: d.customer_phone, customer_email: d.customer_email, customer_address: d.customer_address,
   items: d.items.map((i) => line(i.description, String(i.qty), String(i.price))), vat_rate: String(d.vat_rate), amount_paid: String(d.amount_paid),
   intro: d.intro, closing: d.closing, terms: d.terms, remarks: d.remarks, prepared_by: d.prepared_by,
-  quotation_id: d.quotation_id, quotation_number: d.quotation_number, sent_at: d.sent_at,
+  quotation_id: d.quotation_id, quotation_number: d.quotation_number, sent_at: d.sent_at, layout: d.layout,
 });
 
 export function Editor({ kind, id, from, settings }: { kind: Kind; id: string; from?: string; settings: Settings }) {
@@ -50,8 +50,8 @@ export function Editor({ kind, id, from, settings }: { kind: Kind; id: string; f
       const copy = fromDoc(d), start = form;
       form = { ...copy, number: '', kind, doc_date: today(), status: start.status, amount_paid: '0', sent_at: null, due_date: null, quotation_id: null, quotation_number: '' };
       if (d.kind !== kind) {
-        const { intro, closing, terms, remarks, valid_days } = start;
-        form = { ...form, intro, closing, terms, remarks, valid_days, quotation_id: d.id, quotation_number: d.number };
+        const { intro, closing, terms, remarks, valid_days, layout } = start;
+        form = { ...form, intro, closing, terms, remarks, valid_days, layout, quotation_id: d.id, quotation_number: d.number };
       }
     }
     return { customers, products, doc: null, form };
@@ -128,16 +128,11 @@ function Body({ kind, settings, customers, products, doc, form, startDirty }: {
     return d;
   };
   const then = (fn?: (d: Doc) => void | Promise<void>) => go(async () => { const d = await save(); if (!d) return; if (fn) await fn(d); else toast(`${d.number} saved`); });
+  /** Shows the PDF as it stands, without saving. */
   const preview = () => {
-    const tab = window.open('', '_blank');
-    go(async () => {
-      try {
-        const d = await save();
-        if (!d) { tab?.close(); return; }
-        const url = URL.createObjectURL(await makePdf(d, settings.company));
-        if (tab) tab.location.href = url; else await download(d, settings.company);
-      } catch (e) { tab?.close(); throw e; }
-    });
+    if (!formRef.current!.reportValidity()) return;
+    const d = { ...f, ...sum, id: '', created_at: '', items, vat_rate: Number(f.vat_rate) || 0, amount_paid: paid, valid_days: Number(f.valid_days) || null } as Doc;
+    go(() => previewTab(() => pdfFile(d, settings.company)));
   };
 
   return (
@@ -207,6 +202,9 @@ function Body({ kind, settings, customers, products, doc, form, startDirty }: {
           <Field label="Prepared by"><input value={f.prepared_by} onChange={(e) => set({ prepared_by: e.target.value })} /></Field>
         </div></section>
 
+      <details className="card"><summary>What appears on the PDF</summary>
+        <LayoutPicker kind={kind} value={f.layout} onChange={(layout) => set({ layout })} /></details>
+
       <div className="savebar">
         <button type="button" className="btn" disabled={busy} onClick={preview}><Eye />Preview</button>
         <button type="button" className="btn" disabled={busy} onClick={() => then((d) => download(d, settings.company))}><Download />PDF</button>
@@ -218,7 +216,7 @@ function Body({ kind, settings, customers, products, doc, form, startDirty }: {
           const { data } = await db.from('documents').select('*').eq('id', sending.id).maybeSingle();
           if (data) { setSaved(clean(data as Doc)); setF((x) => ({ ...x, status: data.status, sent_at: data.sent_at })); }
         }} />}
-      {deleting && saved && <Confirm title={`Delete ${saved.number}?`} text="This cannot be undone. A PDF link already sent for it will stop working." action="Delete" onClose={() => setDeleting(false)}
+      {deleting && saved && <Confirm title={`Delete ${saved.number}?`} text="This cannot be undone." action="Delete" onClose={() => setDeleting(false)}
         onYes={async () => { await removeDocs([saved.id]); dirty.current = false; toast(`${saved.number} deleted`); open(`${kind}s`); }} />}
     </form>
   );

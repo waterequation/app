@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { FileText, LayoutDashboard, LogOut, Menu, Package, ReceiptText, Settings as Gear, Users, X } from 'lucide-react';
 import { db } from './lib/supabase';
-import type { Kind, Settings } from './lib/types';
+import type { Kind, Role, Settings } from './lib/types';
 import { Failed, Loading, useLoad } from './ui';
 import { Auth, NewPassword } from './pages/Auth';
 import { Dashboard } from './pages/Dashboard';
@@ -47,7 +47,8 @@ function Shell({ email }: { email: string }) {
   const { data, error, reload } = useLoad(async () => {
     const { data, error } = await db.from('settings').select('company,defaults').maybeSingle();
     if (error) throw new Error(error.message);
-    return { settings: data as Settings | null };
+    const me = await db.from('staff').select('role').eq('email', email.toLowerCase()).maybeSingle();
+    return { settings: data as Settings | null, role: (me.data?.role ?? 'staff') as Role };
   }, []);
 
   if (error) return <Failed error={error} retry={reload} />;
@@ -59,14 +60,14 @@ function Shell({ email }: { email: string }) {
         <button className="btn" onClick={() => db.auth.signOut()}>Sign out</button></div>
     );
   }
-  const s = data.settings;
+  const s = data.settings, admin = data.role === 'super admin';
   const [section, a, b] = route.split('/');
   const kind: Kind = section === 'invoices' ? 'invoice' : 'quotation';
   const page = section === '' ? <Dashboard />
     : section === 'quotations' || section === 'invoices'
       ? a ? <Editor key={route} kind={kind} id={a} from={b} settings={s} /> : <Documents key={kind} kind={kind} settings={s} />
     : section === 'customers' ? <Customers /> : section === 'products' ? <Products />
-    : section === 'settings' ? <SettingsPage settings={s} email={email} onSaved={reload} />
+    : section === 'settings' && admin ? <SettingsPage settings={s} email={email} onSaved={reload} />
     : <div className="empty"><h1>Page not found</h1><a className="btn" href="#/">Go to dashboard</a></div>;
 
   return (
@@ -81,13 +82,13 @@ function Shell({ email }: { email: string }) {
         <div className="brand"><img src="/icon.png" alt="" width="52" height="52" /><div><strong>Water Equation</strong><span>&amp; Solar System</span></div>
           <button className="icon close" onClick={() => setOpen(false)} aria-label="Close menu"><X /></button></div>
         <nav aria-label="Main">
-          {menu.map(([group, links]) => (
+          {menu.filter(([group]) => admin || group !== 'System').map(([group, links]) => (
             <div key={group}><h2>{group}</h2>
               {links.map(([path, label, Icon]) => <a key={path} href={`#/${path}`} aria-current={section === path ? 'page' : undefined}><Icon />{label}</a>)}
             </div>
           ))}
         </nav>
-        <div className="me"><span title={email}>{email}</span>
+        <div className="me"><span title={email}>{email}<small>{admin ? 'Super admin' : 'Staff'}</small></span>
           <button className="icon" onClick={() => db.auth.signOut()} aria-label="Sign out" title="Sign out"><LogOut /></button></div>
       </aside>
       <main id="main" tabIndex={-1}>{page}</main>

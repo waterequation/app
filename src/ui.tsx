@@ -70,7 +70,7 @@ export function Confirm({ title, text, action, onYes, onClose }: { title: string
       <p>{text}</p>
       <footer>
         <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn danger" disabled={busy} onClick={() => go(async () => { await onYes(); onClose(); })}>{busy ? 'Deleting…' : action}</button>
+        <button className="btn danger" disabled={busy} onClick={() => go(async () => { await onYes(); onClose(); })}>{busy ? 'Working…' : action}</button>
       </footer>
     </Modal>
   );

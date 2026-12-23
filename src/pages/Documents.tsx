@@ -91,7 +91,7 @@ export function Documents({ kind, settings }: { kind: Kind; settings: Settings }
         <button className="btn" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</button></div>}
       {sending && <WhatsApp doc={sending} company={settings.company} onClose={() => setSending(null)} onSent={reload} />}
       {deleting && <Confirm title={deleting.length === 1 ? `Delete ${deleting[0].number}?` : `Delete ${deleting.length} ${label.toLowerCase()}?`}
-        text="This cannot be undone. PDF links already sent for them will stop working." action="Delete" onClose={() => setDeleting(null)}
+        text="This cannot be undone." action="Delete" onClose={() => setDeleting(null)}
         onYes={async () => { await removeDocs(deleting.map((d) => d.id)); toast(`${deleting.length} deleted`); sel.clear(); reload(); }} />}
     </>
   );
